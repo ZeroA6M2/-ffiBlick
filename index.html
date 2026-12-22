@@ -59,6 +59,9 @@
   @media (max-width:600px){
     #sheet{left:0;right:0;top:auto;bottom:calc(40px + env(safe-area-inset-bottom));width:auto;height:46%;border-radius:14px}
   }
+  #follow{position:absolute;left:50%;transform:translateX(-50%);bottom:44px;display:flex;align-items:center;gap:8px;width:max-content;max-width:calc(100% - 20px);box-sizing:border-box;background:#14233bf2;color:#fff;border-radius:12px;padding:6px 6px 6px 14px;box-shadow:0 2px 14px #0005;z-index:4}
+  #follow[hidden]{display:none}
+  #follow button{width:40px;height:40px;margin:0;flex:none;background:#223248;color:#fff;border-color:#3b4f6b}
 </style>
 </head>
 <body>
@@ -98,6 +101,7 @@
   </div>
   <div id="status">Karte wird geladen …</div>
 </div>
+<div id="follow" hidden><span id="follow-text"></span><button id="follow-stop" aria-label="Verfolgen beenden">✕</button></div>
 <div id="sheet" hidden>
   <header><h2 id="sheet-title"></h2><button id="sheet-close" aria-label="Schließen">✕</button></header>
   <div id="sheet-body"></div>
@@ -115,7 +119,7 @@ const FAR = new Set(["HIGHSPEED_RAIL", "LONG_DISTANCE", "NIGHT_RAIL"]);
 const FALLBACK = { BUS: "#8e1f7e", COACH: "#8e1f7e", TRAM: "#c4262e", SUBWAY: "#1455a8",
   SUBURBAN: "#17813f", REGIONAL_RAIL: "#a3243b", REGIONAL_FAST_RAIL: "#a3243b" };
 // S-Bahnen und Züge sind schon bei weiterem Ausschnitt sichtbar
-const minZoom = () => $("k-train").checked || $("k-sbahn").checked ? 9 : MIN_ZOOM;
+const minZoom = () => lineFocus || $("k-train").checked || $("k-sbahn").checked ? 9 : MIN_ZOOM;
 const spread = () => Math.max(1, Math.pow(2, MIN_ZOOM - map.getZoom()));
 const $ = id => document.getElementById(id);
 const status = t => { $("status").textContent = t; };
@@ -129,12 +133,18 @@ const map = new maplibregl.Map({
   attributionControl: false
 });
 map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "top-right");
+// Blauer Punkt mit Genauigkeitskreis, der sich beim Gehen mitbewegt
+const locator = new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true },
+  trackUserLocation: true, showUserHeading: true, showAccuracyCircle: true, fitBoundsOptions: { maxZoom: 17 } });
+map.addControl(locator, "top-right");
+locator.on("error", () => status("Standort nicht verfügbar. Prüfe die Freigabe im Browser."));
+locator.on("trackuserlocationstart", () => stopFollow());
 map.addControl(new maplibregl.AttributionControl({ compact: matchMedia("(max-width:600px)").matches, customAttribution:
   'Fahrten: <a href="https://transitous.org/sources/" target="_blank" rel="noopener">Transitous und Datenquellen</a>' }));
 
 let vehicles = new Map();   // tripId -> Liste der Abschnitte
 let shown = new Map();      // tripId -> aktuell gezeichneter Zustand
-let controller = null, updated = null, ready = false;
+let lineFocus = null, follow = null, controller = null, updated = null, ready = false;
 
 function decode(str, precision) {
   const f = Math.pow(10, precision), out = [];
@@ -285,6 +295,98 @@ function formation(mode) {
   return { cars: 3, length: 22, width: 3 };
 }
 
+// Grundriss eines Wagenkastens; taper rundet ein Ende ab (Meter)
+function outline(x0, x1, w, frontTaper = 0, backTaper = 0) {
+  const h = w / 2;
+  const end = (x, t, dir) => t
+    ? [[x - dir * t, h], [x - dir * t * 0.45, h * 0.86], [x - dir * t * 0.12, h * 0.6], [x, h * 0.25]]
+    : [[x, h]];
+  const front = end(x1, frontTaper, 1);            // linke Seite, von hinten nach vorn
+  const back = end(x0, backTaper, -1).reverse();
+  const mirror = pts => pts.map(([x, y]) => [x, -y]).reverse();
+  const ring = [...back, ...front, ...mirror(front), ...mirror(back)];
+  return [...ring, ring[0]];
+}
+const rect = (x, y, l, w) => [[x + l / 2, y + w / 2], [x - l / 2, y + w / 2], [x - l / 2, y - w / 2],
+  [x + l / 2, y - w / 2], [x + l / 2, y + w / 2]];
+
+// Eigene Bahnmodelle: U-Bahn, S-Bahn, Regionalzug (Doppelstock) und Fernzug
+const TRAIN = {
+  ubahn: { doors: 4, height: 3.3, windows: [[1.7, 2.7]], nose: 0.9, skirt: "#3a4048" },
+  sbahn: { doors: 3, height: 3.5, windows: [[1.7, 2.8]], nose: 2.2, skirt: "#3a4048" },
+  regio: { doors: 2, height: 4.3, windows: [[1.35, 2.15], [2.8, 3.6]], nose: 2.4, skirt: "#3a4048" },
+  fern:  { doors: 2, height: 3.7, windows: [[1.9, 2.75]], nose: 7, skirt: "#c9ced5" }
+};
+function trainParts(type, L, W, paint, o) {
+  const m = TRAIN[type], parts = [], h = L / 2, H = m.height;
+  const add = (ring, z0, z1, col) => parts.push([ring, z0, z1, col]);
+  const block = (x, y, l, w, z0, z1, col) => add(rect(x, y, l, w), z0, z1, col);
+  const tf = o.front ? m.nose : 0, tb = o.back ? m.nose : 0;
+  // Schicht des Wagenkastens; weiter oben weicht die Nase zurück, so entsteht die Schräge
+  const shell = (z0, z1, col, extra = 0, slope = 0) =>
+    add(outline(-h + (o.back ? slope : 0), h - (o.front ? slope : 0), W + extra, tf, tb), z0, z1, col);
+  // Drehgestelle mit je zwei Achsen
+  for (const c of [h - 3.6, -h + 3.6]) {
+    block(c, 0, 3.4, W - 0.9, 0.35, 0.7, "#24272c");
+    for (const x of [c - 1.1, c + 1.1]) for (const side of [-1, 1]) {
+      block(x, side * (W / 2 - 0.45), 0.95, 0.25, 0, 0.8, "#0f1113");
+      block(x, side * (W / 2 - 0.3), 0.35, 0.08, 0.25, 0.55, "#8a9098");
+    }
+  }
+  block(0, 0, L * 0.34, W - 0.5, 0.3, 0.8, "#33383f");                    // Unterflurkästen
+  shell(0.8, 1.1, m.skirt);
+  // Seitenwand in Schichten, dazwischen durchgehende Fensterbänder
+  let z = 1.1;
+  m.windows.forEach(([w0, w1], i) => {
+    const slope = m.nose * 0.12 * (i + 1);
+    shell(z, w0, paint, 0, slope * 0.5);
+    shell(w0, w1, o.glass, -0.06, slope);
+    z = w1;
+  });
+  shell(z, H - 0.3, paint, 0, m.nose * 0.32);
+  shell(H - 0.3, H - 0.1, o.roof, -0.25, m.nose * 0.45);
+  shell(H - 0.1, H + 0.05, o.roof, -0.8, m.nose * 0.58);
+  shell(1.3, 1.45, o.stripe, 0.04, m.nose * 0.08);                        // Zierstreifen
+  // Fensterstege
+  const inner0 = -h + tb + 0.6, inner1 = h - tf - 0.6, n = Math.floor((inner1 - inner0) / 2);
+  for (let i = 0; i <= n; i++) {
+    const x = inner0 + i * (inner1 - inner0) / Math.max(1, n);
+    for (const [w0, w1] of m.windows) block(x, 0, 0.14, W, w0, w1, paint);
+  }
+  // Schiebetüren auf beiden Seiten
+  const span = inner1 - inner0;
+  for (let i = 0; i < m.doors; i++) {
+    const x = inner0 + span * (i + 0.5) / m.doors;
+    for (const side of [-1, 1]) {
+      block(x, side * W / 2, 1.5, 0.08, 0.95, m.windows[0][1], "#d9dde2");
+      for (const dx of [-0.35, 0.35]) block(x + dx, side * (W / 2 + 0.03), 0.45, 0.06, 1.5, m.windows[0][1] - 0.15, o.glass);
+    }
+  }
+  // Faltenbalg zum Nachbarwagen
+  if (!o.front) block(h + 0.3, 0, 0.6, W - 0.5, 1.0, H - 0.35, "#2a2e34");
+  // Führerstand: Frontscheibe, Zielanzeige, Lichter
+  for (const [end, on, lamp] of [[1, o.front, o.lit ? "#fffbe0" : "#eef1f4"], [-1, o.back, "#e3262f"]]) {
+    if (!on) continue;
+    const at = d => end * (h - d);
+    block(at(m.nose * 0.55), 0, m.nose * 0.5, W * 0.62, H - 1.55, H - 0.75, "#16222f");
+    block(at(m.nose * 0.55), 0, 0.3, W * 0.5, H - 0.65, H - 0.3, "#ffb000");
+    for (const side of [-1, 1]) block(at(0.15), side * W * 0.14, 0.3, 0.35, 1.05, 1.35, lamp);
+    block(at(-0.15), 0, 0.5, 0.5, 0.55, 0.85, "#23272d");                  // Kupplung
+  }
+  // Dachaufbauten
+  for (const x of [-L * 0.22, L * 0.2]) {
+    block(x, 0, L * 0.2, W * 0.55, H + 0.05, H + 0.32, "#aeb5bd");
+    block(x, 0, L * 0.12, W * 0.3, H + 0.32, H + 0.42, "#848c95");
+  }
+  if (o.pantograph) {                                                     // Scherenstromabnehmer
+    block(0, 0, 1.8, 1.3, H + 0.05, H + 0.2, "#3a3f45");
+    for (const [x, z0] of [[-0.5, 0.2], [-0.15, 0.45], [0.2, 0.7], [-0.15, 0.95]])
+      block(x, 0, 0.45, 0.12, H + z0, H + z0 + 0.25, "#3a3f45");
+    block(-0.3, 0, 0.3, 2, H + 1.2, H + 1.3, "#22262b");
+  }
+  return parts;
+}
+
 function color(seg) {
   const c = (seg.routeColor || "").replace("#", "");
   if (/^[0-9a-f]{6}$/i.test(c)) return "#" + c;
@@ -351,10 +453,11 @@ function draw() {
     if (!seg || seg.t0 - now > 60000) return;
     const bus = BUS.has(seg.mode);
     const kind = KIND[seg.mode];
-    if (!kind || !$("k-" + kind).checked) return;
-    if (zoom < MIN_ZOOM && kind !== "train" && kind !== "sbahn") return;
+    if (!kind || (!lineFocus && !$("k-" + kind).checked)) return;
+    if (!lineFocus && zoom < MIN_ZOOM && kind !== "train" && kind !== "sbahn") return;
     const name = seg.trips[0].displayName || "?";
-    if (filter && name.toLowerCase().replace(/^bus\s*/, "") !== filter) return;
+    if (lineFocus ? name !== lineFocus.name || kind !== KIND[lineFocus.mode]
+                  : filter && name.toLowerCase().replace(/^bus\s*/, "") !== filter) return;
     const t = Math.min(1, Math.max(0, (now - seg.t0) / Math.max(1, seg.t1 - seg.t0)));
     if (seg.len === undefined) seg.len = pathLength(seg.path);
     const dist = seg.len * t;
@@ -369,15 +472,27 @@ function draw() {
     const glass = night > 0.3 ? "#ffd98a" : "#24394f";
     for (let i = 0; i < f.cars; i++) {
       const car = along(seg.path, dist - i * (f.length + gap) * k);
-      const parts = detailed
-        ? carParts(f.length, f.width, paint, { bus, glass, nose: FAR.has(seg.mode),
-            stripe: FAR.has(seg.mode) ? "#1f3a6e" : "#f4f5f7", lit: night > 0, front: i === 0,
-            back: i === f.cars - 1, roof: seg.realTime ? "#eceef1" : "#8b939c",
-            pantograph: (kind === "tram" || kind === "sbahn") && i === Math.min(1, f.cars - 1) })
-        : [[0, 0, f.length, f.width, 0.4, 2.0, FAR.has(seg.mode) ? "#1f3a6e" : paint], [0, 0, f.length * 0.97, f.width * 0.97, 2.0, 2.7, glass],
-           [0, 0, f.length, f.width, 2.7, 3.2, seg.realTime ? paint : "#9aa3ab"]];
-      for (const [x, y, l, w, z0, z1, col] of parts) features.push({ type: "Feature",
-        geometry: box(offset(car.pos, car.angle, x * k, y * k), car.angle, l * k, w * k),
+      const first = i === 0, last = i === f.cars - 1;
+      const roof = seg.realTime ? "#d5d9de" : "#8b939c";
+      let parts;                                        // [Grundriss, unten, oben, Farbe]
+      const type = kind === "ubahn" ? "ubahn" : kind === "sbahn" ? "sbahn"
+        : kind === "train" ? (FAR.has(seg.mode) ? "fern" : "regio") : null;
+      if (detailed && type) {
+        parts = trainParts(type, f.length, f.width, paint, { glass, roof, lit: night > 0, front: first, back: last,
+          stripe: type === "fern" ? "#1f3a6e" : "#f4f5f7",
+          pantograph: type !== "ubahn" && i === Math.min(1, f.cars - 1) });
+      } else if (detailed) {
+        parts = carParts(f.length, f.width, paint, { bus, glass, stripe: "#f4f5f7", lit: night > 0,
+          front: first, back: last, roof: seg.realTime ? "#eceef1" : "#8b939c",
+          pantograph: kind === "tram" && i === 1 })
+          .map(([x, y, l, w, z0, z1, col]) => [rect(x, y, l, w), z0, z1, col]);
+      } else {
+        const body = rect(0, 0, f.length, f.width);
+        parts = [[body, 0.4, 2.0, FAR.has(seg.mode) ? "#1f3a6e" : paint], [body, 2.0, 2.7, glass],
+                 [body, 2.7, 3.2, seg.realTime ? paint : "#9aa3ab"]];
+      }
+      for (const [ring, z0, z1, col] of parts) features.push({ type: "Feature",
+        geometry: { type: "Polygon", coordinates: [ring.map(([x, y]) => offset(car.pos, car.angle, x * k, y * k))] },
         properties: { id, part: "model", base: z0 * k, height: z1 * k, color: col } });
     }
     if (night > 0) for (const reach of [7, 12, 18]) {
@@ -393,6 +508,7 @@ function draw() {
     }
   });
   map.getSource("vehicles").setData({ type: "FeatureCollection", features });
+  followStep();
   if (updated && zoom >= minZoom()) status(shown.size + " Fahrzeuge, davon " + live +
     " mit Echtzeit. Stand " + updated.toLocaleTimeString("de-DE") + ". Graues Dach: nur Fahrplan.");
 }
@@ -421,7 +537,7 @@ map.on("load", () => {
 });
 
 let timer;
-map.on("moveend", () => { clearTimeout(timer); timer = setTimeout(load, 800); });
+map.on("moveend", e => { if (e.follow) return; clearTimeout(timer); timer = setTimeout(load, 800); });
 document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
 $("toggle").onclick = () => {
   const closed = $("panel").classList.toggle("closed");
@@ -433,10 +549,10 @@ $("city").onchange = e => {
   if (e.target.value) map.jumpTo({ center: e.target.value.split(",").map(Number), zoom: 17 });
 };
 $("locate").onclick = () => {
-  if (!navigator.geolocation) return status("Standort wird von diesem Browser nicht unterstützt.");
-  navigator.geolocation.getCurrentPosition(
-    p => map.jumpTo({ center: [p.coords.longitude, p.coords.latitude], zoom: 17 }),
-    () => status("Standort nicht verfügbar. Wähle eine Stadt."));
+  stopFollow();
+  $("panel").classList.add("closed");
+  // Ein zweiter Druck während der Verfolgung würde sie abschalten
+  if (!locator._watchState || !locator._watchState.startsWith("ACTIVE")) locator.trigger();
 };
 
 // ---------- Haltestellen, Abfahrten, Linienverlauf und Routen ----------
@@ -476,6 +592,7 @@ function badge(o) {
 
 // Seitenfenster: gibt eine Funktion zurück, die meldet, ob der Inhalt noch aktuell ist
 function openSheet(title) {
+  lineFocus = null;
   const seq = ++sheetSeq;
   $("sheet-title").replaceChildren(title);
   $("sheet-body").replaceChildren(el("p", "Wird geladen …"));
@@ -484,6 +601,8 @@ function openSheet(title) {
   return () => seq === sheetSeq;
 }
 function closeSheet() {
+  lineFocus = null;
+  load();
   sheetSeq++;
   $("sheet").hidden = true;
   drawPath([], []);
@@ -513,8 +632,10 @@ function drawPath(legs, stops, fit) {
 }
 
 // Linienverlauf eines Fahrzeugs oder einer Abfahrt
-async function showTrip(tripId, name, subtitle) {
+async function showTrip(tripId, name, mode) {
   const current = openSheet("Linie " + name);
+  stopFollow();
+  lineFocus = { name, mode };
   try {
     const trip = await api("v6/trip", { tripId });
     if (!current()) return;
@@ -534,7 +655,7 @@ async function showTrip(tripId, name, subtitle) {
       row.onclick = () => map.easeTo({ center: [s.lon, s.lat], zoom: 16.5 });
       list.append(row);
     }
-    $("sheet-body").replaceChildren(head, ...(subtitle ? [el("p", subtitle)] : []), list);
+    $("sheet-body").replaceChildren(head, el("p", "Nur Fahrzeuge dieser Linie werden angezeigt."), list);
   } catch (e) { if (current()) failed(e); }
 }
 
@@ -555,7 +676,7 @@ async function showStop(stopId, name) {
       info.append(badge(s), " " + (s.headsign || s.tripTo?.name || "") +
         (s.place.track ? " · Gleis/Steig " + s.place.track : "") + (gone ? " · fällt aus" : ""));
       row.append(el("b", clock(when) + delayText(when, s.place.scheduledDeparture)), info);
-      row.onclick = () => showTrip(s.tripId, s.displayName || "?");
+      row.onclick = () => showTrip(s.tripId, s.displayName || "?", s.mode);
       list.append(row);
     }
     $("sheet-body").replaceChildren(list.childElementCount ? list : el("p", "Keine Abfahrten gefunden."));
@@ -671,6 +792,51 @@ function itinerary(it) {
   return card;
 }
 
+// ---------- Fahrzeug verfolgen ----------
+let holdUntil = 0, pointerDown = false;
+function startFollow(id) {
+  follow = { id, seen: Date.now(), first: true };
+  $("follow").hidden = false;
+  $("panel").classList.add("closed");
+  draw();
+}
+function stopFollow() {
+  if (!follow) return;
+  follow = null;
+  $("follow").hidden = true;
+  map.stop();
+}
+function followStep() {
+  if (!follow) return;
+  const v = shown.get(follow.id), now = Date.now();
+  if (!v) {
+    if (now - follow.seen > 45000) stopFollow();
+    else $("follow-text").textContent = "Fahrzeug gerade nicht in den Daten …";
+    return;
+  }
+  follow.seen = now;
+  const d = delayText(v.seg.arrival, v.seg.realTime ? v.seg.scheduledArrival : null);
+  $("follow-text").textContent = "Linie " + v.name + " · nächster Halt " + v.seg.to.name + ", " +
+    clock(v.seg.arrival) + (d ? " (" + d.trim() + " Min.)" : "") + (v.seg.realTime ? "" : " · laut Fahrplan");
+  // Während Finger oder Maus die Karte bedienen, nicht dazwischenfahren
+  if (pointerDown || now < holdUntil) return;
+  if (follow.first) {
+    follow.first = false;
+    holdUntil = now + 900;
+    map.easeTo({ center: v.pos, zoom: Math.max(map.getZoom(), 17), duration: 800 }, { follow: true });
+  } else map.easeTo({ center: v.pos, duration: 320, easing: x => x }, { follow: true });
+}
+function initFollow() {
+  const box = map.getCanvasContainer(), hold = () => holdUntil = Date.now() + 700;
+  box.addEventListener("pointerdown", () => pointerDown = true);
+  for (const type of ["pointerup", "pointercancel"]) window.addEventListener(type, () => { pointerDown = false; hold(); });
+  box.addEventListener("wheel", hold, { passive: true });
+  map.on("dragstart", e => { if (e.originalEvent) stopFollow(); });   // Verschieben beendet das Verfolgen
+  $("follow-stop").onclick = stopFollow;
+  // Beim Verfolgen kommt die Karte nicht zur Ruhe: Haltestellen regelmäßig nachladen
+  setInterval(() => { if (follow && !document.hidden) loadStops(); }, 8000);
+}
+
 // ---------- Kartenebenen ----------
 function initExtras() {
   map.addSource("path", { type: "geojson", data: EMPTY });
@@ -714,8 +880,7 @@ function initExtras() {
     const { x, y } = e.point, area = [[x - 12, y - 12], [x + 12, y + 12]];
     const car = map.queryRenderedFeatures(area, { layers: ["models"] })[0];
     const v = car && shown.get(car.properties.id);
-    if (v) return showTrip(v.seg.trips[0].tripId, v.name,
-      v.seg.realTime ? "Position mit Echtzeitdaten" : "Position nur laut Fahrplan");
+    if (v) return startFollow(car.properties.id);
     const stop = map.queryRenderedFeatures(area, { layers: ["stops", "path-stops"] })[0];
     if (!stop) return;
     if (stop.properties.id) return showStop(stop.properties.id, stop.properties.name);
@@ -726,9 +891,10 @@ function initExtras() {
     map.on("mouseenter", id, () => map.getCanvas().style.cursor = "pointer");
     map.on("mouseleave", id, () => map.getCanvas().style.cursor = "");
   }
-  map.on("moveend", () => { clearTimeout(stopTimer); stopTimer = setTimeout(loadStops, 700); });
+  map.on("moveend", e => { if (e.follow) return; clearTimeout(stopTimer); stopTimer = setTimeout(loadStops, 700); });
   $("sheet-close").onclick = closeSheet;
   $("route").onclick = showPlanner;
+  initFollow();
   loadStops();
 }
 
