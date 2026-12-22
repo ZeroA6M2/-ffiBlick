@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Busblick 3D</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<style>
+  html,body,#map{margin:0;height:100%;width:100%;overflow:hidden}
+  @supports (height:100dvh){html,body,#map{height:100dvh}}
+  body{font:14px/1.4 system-ui,sans-serif;color:#16202a}
+  #panel{position:absolute;top:10px;left:10px;width:250px;max-width:calc(100% - 80px);background:#fffffff2;border-radius:10px;padding:12px;box-shadow:0 2px 12px #0003}
+  h1{font-size:17px;margin:0 0 8px}
+  select,input[type=text],button{font:inherit;width:100%;box-sizing:border-box;margin:0 0 6px;padding:6px 8px;border:1px solid #bbc4cc;border-radius:6px;background:#fff;color:inherit}
+  button{cursor:pointer}
+  label{display:block;margin:2px 0}
+  #status{margin-top:8px;font-size:12px;color:#4a5966}
+  .maplibregl-popup-content b{font-size:15px}
+  body.night #panel{background:#152030f2;color:#e6edf5}
+  body.night #panel select,body.night #panel input[type=text],body.night #panel button{background:#223248;border-color:#3b4f6b}
+  body.night #status{color:#9fb0c4}
+  header{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  header h1{margin:0}
+  #panel #toggle{display:none;width:44px;height:44px;margin:0;flex:none}
+  #controls{margin-top:8px}
+  #kinds{display:grid;grid-template-columns:1fr 1fr;margin:0 0 6px}
+  @media (max-width:600px),(max-height:500px){
+    #panel{top:calc(8px + env(safe-area-inset-top));left:calc(8px + env(safe-area-inset-left));width:min(300px,calc(100% - 70px));padding:8px 10px;max-height:calc(100% - 60px);overflow:auto}
+    #panel #toggle{display:block}
+    #panel.closed #controls{display:none}
+    #controls select,#controls input[type=text],#controls button{font-size:16px;min-height:44px}
+    #controls input[type=checkbox]{width:22px;height:22px;vertical-align:middle}
+    #status{margin-top:4px}
+    .maplibregl-ctrl-group button{width:40px;height:40px}
+  }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="panel" class="closed">
+  <header><h1>Busblick 3D</h1>
+    <button id="toggle" aria-label="Menü" aria-expanded="false">☰</button></header>
+  <div id="controls">
+  <select id="city" aria-label="Stadt">
+    <option value="">Stadt wählen …</option>
+    <option value="6.9583,50.9413">Köln</option>
+    <option value="13.4050,52.5200">Berlin</option>
+    <option value="9.9937,53.5511">Hamburg</option>
+    <option value="11.5755,48.1374">München</option>
+    <option value="8.6821,50.1109">Frankfurt am Main</option>
+    <option value="9.1829,48.7758">Stuttgart</option>
+    <option value="7.4653,51.5136">Dortmund</option>
+    <option value="12.3731,51.3397">Leipzig</option>
+    <option value="13.7373,51.0504">Dresden</option>
+    <option value="9.7320,52.3759">Hannover</option>
+  </select>
+  <button id="locate">Zu meinem Standort</button>
+  <input type="text" id="line" placeholder="Linie filtern, z. B. 136" aria-label="Linie filtern">
+  <div id="kinds">
+    <label><input type="checkbox" id="k-bus" checked> Busse</label>
+    <label><input type="checkbox" id="k-tram" checked> Trams</label>
+    <label><input type="checkbox" id="k-ubahn" checked> U-Bahnen</label>
+    <label><input type="checkbox" id="k-sbahn" checked> S-Bahnen</label>
+    <label><input type="checkbox" id="k-train" checked> Züge</label>
+  </div>
+  <select id="daytime" aria-label="Tageszeit">
+    <option value="auto">Tageszeit: automatisch</option>
+    <option value="day">Immer Tag</option>
+    <option value="night">Immer Nacht</option>
+  </select>
+  </div>
+  <div id="status">Karte wird geladen …</div>
+</div>
+<script>
+"use strict";
+const API = "https://api.transitous.org/api/v6/map/trips";
+const MIN_ZOOM = 11.5, REFRESH_MS = 30000;
+const BUS = new Set(["BUS", "COACH"]);
+// Verkehrsmittel der Schnittstelle -> Schalter; alles andere (Fähren, Flüge ...) bleibt außen vor
+const KIND = { BUS: "bus", COACH: "bus", TRAM: "tram", SUBWAY: "ubahn", SUBURBAN: "sbahn",
+  HIGHSPEED_RAIL: "train", LONG_DISTANCE: "train", NIGHT_RAIL: "train",
+  REGIONAL_RAIL: "train", REGIONAL_FAST_RAIL: "train" };
+const FAR = new Set(["HIGHSPEED_RAIL", "LONG_DISTANCE", "NIGHT_RAIL"]);
+const FALLBACK = { BUS: "#8e1f7e", COACH: "#8e1f7e", TRAM: "#c4262e", SUBWAY: "#1455a8",
+  SUBURBAN: "#17813f", REGIONAL_RAIL: "#a3243b", REGIONAL_FAST_RAIL: "#a3243b" };
+// S-Bahnen und Züge sind schon bei weiterem Ausschnitt sichtbar
+const minZoom = () => $("k-train").checked || $("k-sbahn").checked ? 9 : MIN_ZOOM;
+const spread = () => Math.max(1, Math.pow(2, MIN_ZOOM - map.getZoom()));
+const $ = id => document.getElementById(id);
+const status = t => { $("status").textContent = t; };
+
+if (!window.maplibregl) status("Die Kartenbibliothek konnte nicht geladen werden. Bist du online?");
+
+const map = new maplibregl.Map({
+  container: "map",
+  style: "https://tiles.openfreemap.org/styles/liberty",
+  center: [6.9583, 50.9413], zoom: 17, pitch: 60, bearing: -20, maxPitch: 75, hash: true,
+  attributionControl: false
+});
+map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "top-right");
+map.addControl(new maplibregl.AttributionControl({ compact: matchMedia("(max-width:600px)").matches, customAttribution:
+  'Fahrten: <a href="https://transitous.org/sources/" target="_blank" rel="noopener">Transitous und Datenquellen</a>' }));
+
+let vehicles = new Map();   // tripId -> Liste der Abschnitte
+let shown = new Map();      // tripId -> aktuell gezeichneter Zustand
+let selected = null, popup = null, controller = null, updated = null, ready = false;
+
+function decode(str, precision) {
+  const f = Math.pow(10, precision), out = [];
+  let i = 0, lat = 0, lon = 0;
+  const next = () => {
+    let shift = 0, result = 0, b;
+    do { b = str.charCodeAt(i++) - 63; result |= (b & 31) << shift; shift += 5; } while (b >= 32);
+    return result & 1 ? ~(result >> 1) : result >> 1;
+  };
+  while (i < str.length) { lat += next(); lon += next(); out.push([lon / f, lat / f]); }
+  return out;
+}
+
+const meters = (a, b) => {
+  const k = Math.cos((a[1] + b[1]) * Math.PI / 360);
+  return Math.hypot((b[0] - a[0]) * 111320 * k, (b[1] - a[1]) * 110540);
+};
+
+// Position und Fahrtrichtung nach "dist" Metern entlang der Linie
+function along(path, dist) {
+  const lens = [];
+  for (let i = 1; i < path.length; i++) { const d = meters(path[i - 1], path[i]); lens.push(d); }
+  let rest = dist;
+  for (let i = 0; i < lens.length; i++) {
+    if (rest <= lens[i] || i === lens.length - 1) {
+      const a = path[i], b = path[i + 1], f = lens[i] ? Math.min(1, rest / lens[i]) : 0;
+      const k = Math.cos(a[1] * Math.PI / 180);
+      return { pos: [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f],
+               angle: Math.atan2((b[1] - a[1]) * 110540, (b[0] - a[0]) * 111320 * k) };
+    }
+    rest -= lens[i];
+  }
+  return { pos: path[0], angle: 0 };
+}
+
+const pathLength = path => path.reduce((sum, p, i) => i ? sum + meters(path[i - 1], p) : 0, 0);
+
+// Höhe der Sonne über dem Horizont in Grad (Näherung)
+function sunElevation(date, lat, lon) {
+  const rad = Math.PI / 180, d = date / 86400000 - 10957.5;
+  const g = (357.529 + 0.98560028 * d) * rad;
+  const L = (280.459 + 0.98564736 * d + 1.915 * Math.sin(g) + 0.020 * Math.sin(2 * g)) * rad;
+  const e = (23.439 - 0.00000036 * d) * rad;
+  const ra = Math.atan2(Math.cos(e) * Math.sin(L), Math.cos(L));
+  const dec = Math.asin(Math.sin(e) * Math.sin(L));
+  const H = (280.46061837 + 360.98564736629 * d + lon) * rad - ra;
+  return Math.asin(Math.sin(lat * rad) * Math.sin(dec) + Math.cos(lat * rad) * Math.cos(dec) * Math.cos(H)) / rad;
+}
+
+// 0 = Tag, 1 = Nacht; dazwischen Dämmerung ab Sonnenuntergang
+function nightFactor() {
+  const mode = $("daytime").value;
+  if (mode !== "auto") return mode === "night" ? 1 : 0;
+  const c = map.getCenter();
+  return Math.min(1, Math.max(0, (-0.83 - sunElevation(Date.now(), c.lat, c.lng)) / 5.2));
+}
+
+let lastNight = -1;
+function applyNight() {
+  const n = Math.round(nightFactor() * 50) / 50;
+  if (n === lastNight) return n;
+  lastNight = n;
+  map.setPaintProperty("night", "background-opacity", 0.8 * n);
+  document.body.classList.toggle("night", n > 0.5);
+  map.setPaintProperty("veh-label", "text-color", n > 0.5 ? "#fff" : "#16202a");
+  map.setPaintProperty("veh-label", "text-halo-color", n > 0.5 ? "#000" : "#fff");
+  return n;
+}
+
+// Punkt relativ zum Fahrzeug: x Meter nach vorn, y Meter nach links
+function offset(pos, angle, x, y) {
+  const c = Math.cos(angle), s = Math.sin(angle), k = 111320 * Math.cos(pos[1] * Math.PI / 180);
+  return [pos[0] + (x * c - y * s) / k, pos[1] + (x * s + y * c) / 110540];
+}
+
+// Rechteck (Länge x Breite in Metern), in Fahrtrichtung gedreht
+function box(pos, angle, length, width) {
+  const c = Math.cos(angle), s = Math.sin(angle), k = 111320 * Math.cos(pos[1] * Math.PI / 180);
+  const ring = [[1, 1], [-1, 1], [-1, -1], [1, -1], [1, 1]].map(([u, v]) => {
+    const x = u * length / 2, y = v * width / 2;
+    return [pos[0] + (x * c - y * s) / k, pos[1] + (x * s + y * c) / 110540];
+  });
+  return { type: "Polygon", coordinates: [ring] };
+}
+
+// Ein Wagen als Liste von Teilen: [vorn, links, Länge, Breite, unten, oben, Farbe]
+function carParts(L, W, paint, o) {
+  const parts = [], h = L / 2, w = W / 2;
+  const add = (x, y, l, wd, z0, z1, col) => parts.push([x, y, l, wd, z0, z1, col]);
+  // Räder mit Felgen
+  for (const x of [h * 0.6, -h * 0.6]) for (const side of [-1, 1]) {
+    add(x, side * (w - 0.15), 1.1, 0.4, 0, 0.95, "#111316");
+    add(x, side * (w + 0.06), 0.45, 0.06, 0.28, 0.68, "#c3c8ce");
+  }
+  add(0, 0, L - 0.3, W - 0.3, 0.35, 0.55, "#2b3036");          // Unterboden
+  add(0, 0, L, W, 0.55, 1.05, paint);                           // Schürze
+  add(0, 0, L, W + 0.02, 1.05, 1.22, o.stripe);               // Zierstreifen
+  add(0, 0, L, W, 1.22, 1.55, paint);
+  add(0, 0, L - 0.1, W - 0.1, 1.55, 2.6, o.glass);              // Fensterband
+  const posts = Math.max(3, Math.round(L / 2));
+  for (let i = 0; i <= posts; i++) {                            // Fensterstege
+    const x = -h + 0.12 + i * (L - 0.24) / posts;
+    add(x, 0, 0.16, W, 1.55, 2.6, paint);
+  }
+  for (const x of [h * 0.82, -h * 0.08]) {                      // Türen rechts
+    add(x, -w, 1.3, 0.08, 0.55, 2.55, "#3a4654");
+    add(x, -w - 0.02, 0.07, 0.08, 0.55, 2.55, "#c3c8ce");
+  }
+  add(0, 0, L, W, 2.6, 2.95, paint);                            // Dachkante
+  add(0, 0, L - 0.6, W - 0.5, 2.95, 3.08, o.roof);              // Dach
+  add(-L * 0.18, 0, L * 0.28, W * 0.62, 3.08, 3.38, "#d5d9de"); // Klimaanlage
+  add(L * 0.2, 0, L * 0.12, W * 0.45, 3.08, 3.25, "#aeb5bd");   // Lüfter
+  if (o.front) {
+    add(h, 0, 0.08, W - 0.3, 1.25, 2.55, o.glass);              // Frontscheibe
+    add(h + 0.02, 0, 0.08, W * 0.55, 2.65, 2.9, "#ffb000");     // Zielanzeige
+    add(h + 0.05, 0, 0.2, W, 0.45, 0.75, "#23272d");            // Stoßfänger
+    for (const side of [-1, 1]) {
+      add(h + 0.08, side * w * 0.65, 0.1, 0.45, 0.8, 1.05, o.lit ? "#fffbe0" : "#e8ecef");
+      if (o.bus) add(h + 0.25, side * (w + 0.22), 0.16, 0.22, 1.8, 2.35, "#1b1e23"); // Spiegel
+    }
+  }
+  if (o.back) {
+    add(-h - 0.03, 0, 0.08, W - 0.6, 1.7, 2.45, o.glass);
+    for (const side of [-1, 1]) add(-h - 0.05, side * w * 0.72, 0.1, 0.3, 0.8, 1.35, "#e3262f"); // Rücklichter
+  }
+  if (o.pantograph) {
+    add(0, 0, 1.6, 1.2, 3.08, 3.2, "#3a3f45");
+    add(0, 0, 0.14, 0.14, 3.2, 4.3, "#3a3f45");
+    add(0, 0, 0.18, 1.9, 4.3, 4.4, "#3a3f45");
+  }
+  // Schnittige Nase an den Enden von Fernzügen
+  if (o.nose) for (const [end, on] of [[1, o.front], [-1, o.back]]) if (on) {
+    add(end * (h + 0.8), 0, 1.6, W - 0.3, 0.55, 2.1, paint);
+    add(end * (h + 2.2), 0, 1.4, W - 0.9, 0.55, 1.6, paint);
+    add(end * (h + 3.3), 0, 0.9, W - 1.6, 0.55, 1.2, paint);
+  }
+  return parts;
+}
+
+// Wagenzahl und Wagenlänge je Verkehrsmittel
+function formation(mode) {
+  if (BUS.has(mode)) return { cars: 1, length: 12, width: 2.7 };
+  if (mode === "TRAM") return { cars: 3, length: 9, width: 2.6 };
+  if (mode === "SUBWAY") return { cars: 4, length: 14, width: 2.8 };
+  if (mode === "SUBURBAN") return { cars: 4, length: 17, width: 3 };
+  if (FAR.has(mode)) return { cars: 7, length: 24, width: 3 };
+  return { cars: 3, length: 22, width: 3 };
+}
+
+function color(seg) {
+  const c = (seg.routeColor || "").replace("#", "");
+  if (/^[0-9a-f]{6}$/i.test(c)) return "#" + c;
+  if (FAR.has(seg.mode)) return "#eef0f3";
+  return FALLBACK[seg.mode] || "#1d5fa8";
+}
+
+async function load() {
+  if (!ready || document.hidden) return;
+  if (controller) controller.abort();
+  if (map.getZoom() < minZoom()) {
+    vehicles.clear(); status("Zoom näher heran, um Fahrzeuge zu sehen."); return;
+  }
+  controller = new AbortController();
+  const c = map.getCenter(), b = map.getBounds();
+  // Bei geneigter Kamera reicht der Blick sehr weit: Ausschnitt begrenzen
+  const south = Math.max(b.getSouth(), c.lat - 0.08 * spread()), north = Math.min(b.getNorth(), c.lat + 0.08 * spread());
+  const west = Math.max(b.getWest(), c.lng - 0.13 * spread()), east = Math.min(b.getEast(), c.lng + 0.13 * spread());
+  const now = Date.now();
+  const q = new URLSearchParams({
+    zoom: map.getZoom().toFixed(1),
+    min: south + "," + east,
+    max: north + "," + west,
+    startTime: new Date(now).toISOString(),
+    endTime: new Date(now + 2 * REFRESH_MS + 30000).toISOString(),
+    precision: "5"
+  });
+  try {
+    const res = await fetch(API + "?" + q, { signal: controller.signal });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const data = await res.json();
+    const next = new Map();
+    for (const seg of data) {
+      const id = seg.trips[0].tripId;
+      seg.path = decode(seg.polyline, 5);
+      if (seg.path.length < 2) continue;
+      seg.t0 = Date.parse(seg.departure); seg.t1 = Date.parse(seg.arrival);
+      if (!next.has(id)) next.set(id, []);
+      next.get(id).push(seg);
+    }
+    next.forEach(list => list.sort((x, y) => x.t0 - y.t0));
+    vehicles = next; updated = new Date();
+  } catch (e) {
+    if (e.name !== "AbortError") status("Daten gerade nicht abrufbar (" + e.message + "). Neuer Versuch folgt.");
+  }
+}
+
+function draw() {
+  if (!ready) return;
+  const now = Date.now(), zoom = map.getZoom();
+  // Beim Herauszoomen vergrößern, damit die Fahrzeuge sichtbar bleiben
+  const k = Math.min(30, Math.max(1, Math.pow(2, 16.3 - zoom)));
+  const filter = $("line").value.trim().toLowerCase();
+  const features = [];
+  const night = applyNight();
+  let live = 0;
+  const b = map.getBounds(), c = map.getCenter();
+  const view = new maplibregl.LngLatBounds(
+    [Math.max(b.getWest(), c.lng - 0.06 * spread()), Math.max(b.getSouth(), c.lat - 0.04 * spread())],
+    [Math.min(b.getEast(), c.lng + 0.06 * spread()), Math.min(b.getNorth(), c.lat + 0.04 * spread())]);
+  shown = new Map();
+  if (zoom >= minZoom()) vehicles.forEach((list, id) => {
+    const seg = list.find(s => s.t1 >= now);
+    if (!seg || seg.t0 - now > 60000) return;
+    const bus = BUS.has(seg.mode);
+    const kind = KIND[seg.mode];
+    if (!kind || !$("k-" + kind).checked) return;
+    if (zoom < MIN_ZOOM && kind !== "train" && kind !== "sbahn") return;
+    const name = seg.trips[0].displayName || "?";
+    if (filter && name.toLowerCase().replace(/^bus\s*/, "") !== filter) return;
+    const t = Math.min(1, Math.max(0, (now - seg.t0) / Math.max(1, seg.t1 - seg.t0)));
+    if (seg.len === undefined) seg.len = pathLength(seg.path);
+    const dist = seg.len * t;
+    const head = along(seg.path, dist), { pos, angle } = head;
+    shown.set(id, { seg, name, pos });
+    if (seg.realTime) live++;
+    if (!view.contains(pos)) return;                 // nur Sichtbares zeichnen
+    features.push({ type: "Feature", geometry: { type: "Point", coordinates: pos },
+      properties: { part: "label", name } });
+    const f = formation(seg.mode), paint = color(seg), gap = 0.6;
+    const detailed = k <= 2;                         // weiter weg genügt ein Klotz
+    const glass = night > 0.3 ? "#ffd98a" : "#24394f";
+    for (let i = 0; i < f.cars; i++) {
+      const car = along(seg.path, dist - i * (f.length + gap) * k);
+      const parts = detailed
+        ? carParts(f.length, f.width, paint, { bus, glass, nose: FAR.has(seg.mode),
+            stripe: FAR.has(seg.mode) ? "#1f3a6e" : "#f4f5f7", lit: night > 0, front: i === 0,
+            back: i === f.cars - 1, roof: seg.realTime ? "#eceef1" : "#8b939c",
+            pantograph: (kind === "tram" || kind === "sbahn") && i === Math.min(1, f.cars - 1) })
+        : [[0, 0, f.length, f.width, 0.4, 2.0, FAR.has(seg.mode) ? "#1f3a6e" : paint], [0, 0, f.length * 0.97, f.width * 0.97, 2.0, 2.7, glass],
+           [0, 0, f.length, f.width, 2.7, 3.2, seg.realTime ? paint : "#9aa3ab"]];
+      for (const [x, y, l, w, z0, z1, col] of parts) features.push({ type: "Feature",
+        geometry: box(offset(car.pos, car.angle, x * k, y * k), car.angle, l * k, w * k),
+        properties: { id, part: "model", base: z0 * k, height: z1 * k, color: col } });
+    }
+    if (night > 0) for (const reach of [7, 12, 18]) {
+      // Lichtkegel: drei übereinanderliegende Fächer ergeben einen weichen Verlauf
+      for (const side of [-1, 1]) {
+        const y = side * f.width * 0.32;
+        const at = (x, w) => offset(pos, angle, (f.length / 2 + x) * k, (y + w) * k);
+        const ring = [at(0, -0.25), at(reach * 0.85, -reach * 0.13), at(reach, 0),
+                      at(reach * 0.85, reach * 0.13), at(0, 0.25), at(0, -0.25)];
+        features.push({ type: "Feature", geometry: { type: "Polygon", coordinates: [ring] },
+          properties: { part: "beam", strength: 0.12 * night } });
+      }
+    }
+  });
+  map.getSource("vehicles").setData({ type: "FeatureCollection", features });
+  if (selected && popup) {
+    const v = shown.get(selected);
+    if (v) popup.setLngLat(v.pos).setDOMContent(info(v));
+    else popup.remove();
+  }
+  if (updated && zoom >= minZoom()) status(shown.size + " Fahrzeuge, davon " + live +
+    " mit Echtzeit. Stand " + updated.toLocaleTimeString("de-DE") + ". Graues Dach: nur Fahrplan.");
+}
+
+function info({ seg, name }) {
+  const el = document.createElement("div");
+  const line = (text, tag = "div") => { const n = document.createElement(tag); n.textContent = text; el.append(n); };
+  const time = s => new Date(s).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+  line("Linie " + name, "b");
+  line("Von: " + seg.from.name);
+  line("Nächster Halt: " + seg.to.name);
+  line("Ankunft dort: " + time(seg.arrival));
+  if (seg.realTime) {
+    const d = Math.round((Date.parse(seg.arrival) - Date.parse(seg.scheduledArrival)) / 60000);
+    line(d === 0 ? "Pünktlich" : d > 0 ? "+" + d + " Min. Verspätung" : -d + " Min. zu früh");
+  } else line("Keine Echtzeitdaten, Position laut Fahrplan");
+  return el;
+}
+
+map.on("load", () => {
+  map.addSource("vehicles", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+  // Dunkler Schleier über Karte und Gebäuden; Busse und Licht liegen darüber
+  map.addLayer({ id: "night", type: "background",
+    paint: { "background-color": "#050d22", "background-opacity": 0 } });
+  map.addLayer({ id: "beams", type: "fill", source: "vehicles", filter: ["==", ["get", "part"], "beam"],
+    paint: { "fill-color": "#ffe9a3", "fill-opacity": ["get", "strength"], "fill-antialias": false } });
+  map.addLayer({ id: "models", type: "fill-extrusion", source: "vehicles", filter: ["==", ["get", "part"], "model"],
+    paint: { "fill-extrusion-color": ["get", "color"], "fill-extrusion-base": ["get", "base"],
+             "fill-extrusion-height": ["get", "height"], "fill-extrusion-vertical-gradient": false } });
+  // Antippen mit etwas Spielraum, damit es auch mit dem Finger klappt
+  map.on("click", e => {
+    const { x, y } = e.point;
+    const hit = map.queryRenderedFeatures([[x - 14, y - 14], [x + 14, y + 14]], { layers: ["models"] })[0];
+    const v = hit && shown.get(hit.properties.id);
+    if (!v) return;
+    if (popup) popup.remove();
+    const p = new maplibregl.Popup({ closeOnClick: false, offset: 14, maxWidth: "260px" })
+      .setLngLat(v.pos).setDOMContent(info(v)).addTo(map);
+    p.on("close", () => { if (popup === p) { popup = null; selected = null; } });
+    popup = p; selected = hit.properties.id;
+  });
+  map.on("mouseenter", "models", () => map.getCanvas().style.cursor = "pointer");
+  map.on("mouseleave", "models", () => map.getCanvas().style.cursor = "");
+  // Liniennummer über jedem Fahrzeug
+  map.addLayer({ id: "veh-label", type: "symbol", source: "vehicles", minzoom: 13,
+    filter: ["==", ["get", "part"], "label"],
+    layout: { "text-field": ["get", "name"], "text-font": ["Noto Sans Bold"], "text-size": 12,
+              "text-offset": [0, -1.6] },
+    paint: { "text-color": "#16202a", "text-halo-color": "#fff", "text-halo-width": 2 } });
+  ready = true;
+  load();
+  setInterval(load, REFRESH_MS);
+  setInterval(() => { if (!document.hidden) draw(); }, matchMedia("(pointer:coarse)").matches ? 300 : 200);
+});
+
+let timer;
+map.on("moveend", () => { clearTimeout(timer); timer = setTimeout(load, 800); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
+$("toggle").onclick = () => {
+  const closed = $("panel").classList.toggle("closed");
+  $("toggle").setAttribute("aria-expanded", String(!closed));
+};
+$("kinds").onchange = () => { load(); };
+$("daytime").onchange = () => { if (ready) draw(); };
+$("city").onchange = e => {
+  if (e.target.value) map.jumpTo({ center: e.target.value.split(",").map(Number), zoom: 17 });
+};
+$("locate").onclick = () => {
+  if (!navigator.geolocation) return status("Standort wird von diesem Browser nicht unterstützt.");
+  navigator.geolocation.getCurrentPosition(
+    p => map.jumpTo({ center: [p.coords.longitude, p.coords.latitude], zoom: 17 }),
+    () => status("Standort nicht verfügbar. Wähle eine Stadt."));
+};
+</script>
+</body>
+</html>
