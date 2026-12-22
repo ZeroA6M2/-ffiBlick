@@ -61,6 +61,7 @@
   }
   #follow{position:absolute;left:50%;transform:translateX(-50%);bottom:44px;display:flex;align-items:center;gap:8px;width:max-content;max-width:calc(100% - 20px);box-sizing:border-box;background:#14233bf2;color:#fff;border-radius:12px;padding:6px 6px 6px 14px;box-shadow:0 2px 14px #0005;z-index:4}
   #follow[hidden]{display:none}
+  #follow-text{white-space:pre-line}
   #follow button{width:40px;height:40px;margin:0;flex:none;background:#223248;color:#fff;border-color:#3b4f6b}
 </style>
 </head>
@@ -230,6 +231,19 @@ function smoothDistance(id, seg, target, now) {
   const dist = Math.min(seg.len, Math.max(0, target + m.offset * rest * rest));
   m.seen = now; motion.set(id, m);
   return dist;
+}
+
+// Die Schnittstelle nennt keinen Meldezeitpunkt: selbst merken, wann abgerufen
+// wurde und wann sich der Verspätungswert dabei zuletzt geändert hat
+const delays = new Map();     // tripId -> { value, fetched, changed }
+function noteDelays(trips, when) {
+  trips.forEach((list, id) => {
+    const seg = list[0];
+    if (!seg.realTime) return delays.delete(id);
+    const value = Math.round((Date.parse(seg.arrival) - Date.parse(seg.scheduledArrival)) / 60000);
+    const old = delays.get(id);
+    delays.set(id, { value, fetched: when, changed: old ? (old.value === value ? old.changed : when) : null, first: old?.first || when });
+  });
 }
 
 // Höhe der Sonne über dem Horizont in Grad (Näherung)
@@ -479,6 +493,7 @@ async function load() {
     }
     next.forEach(list => list.sort((x, y) => x.t0 - y.t0));
     vehicles = next; updated = new Date(); dataVersion++;
+    noteDelays(next, updated);
   } catch (e) {
     if (e.name !== "AbortError") status("Daten gerade nicht abrufbar (" + e.message + "). Neuer Versuch folgt.");
   }
@@ -857,6 +872,13 @@ function stopFollow() {
   $("follow").hidden = true;
   map.stop();
 }
+function delayAge(id, seg) {
+  const d = delays.get(id);
+  if (!seg.realTime || !d) return "Keine Echtzeitdaten zur Verspätung";
+  const time = t => t.toLocaleTimeString("de-DE");
+  return "Verspätung abgerufen " + time(d.fetched) + " · " +
+    (d.changed ? "zuletzt geändert " + time(d.changed) : "unverändert seit " + time(d.first));
+}
 function followStep() {
   if (!follow) return;
   const v = shown.get(follow.id), now = Date.now();
@@ -868,7 +890,8 @@ function followStep() {
   follow.seen = now;
   const d = delayText(v.seg.arrival, v.seg.realTime ? v.seg.scheduledArrival : null);
   $("follow-text").textContent = "Linie " + v.name + " · nächster Halt " + v.seg.to.name + ", " +
-    clock(v.seg.arrival) + (d ? " (" + d.trim() + " Min.)" : "") + (v.seg.realTime ? " · Position geschätzt" : " · Position geschätzt, nur Fahrplan");
+    clock(v.seg.arrival) + (d ? " (" + d.trim() + " Min.)" : "") + (v.seg.realTime ? " · Position geschätzt" : " · Position geschätzt, nur Fahrplan") +
+    "\n" + delayAge(follow.id, v.seg);
   // Während Finger oder Maus die Karte bedienen, nicht dazwischenfahren
   if (pointerDown || now < holdUntil) return;
   if (follow.first) {
