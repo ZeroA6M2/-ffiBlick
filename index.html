@@ -40,6 +40,25 @@
     #status{margin-top:4px}
     .maplibregl-ctrl-group button{width:40px;height:40px}
   }
+  #sheet{position:absolute;right:10px;top:120px;bottom:40px;width:360px;display:flex;flex-direction:column;background:#fffffff7;border-radius:12px;box-shadow:0 2px 14px #0004;padding:10px 12px;z-index:3}
+  #sheet[hidden]{display:none}
+  #sheet h2{font-size:16px;margin:0}
+  #sheet-close{width:40px;height:40px;flex:none;margin:0}
+  #sheet-body{overflow:auto;margin-top:6px}
+  #sheet p{margin:6px 0}
+  #sheet .row{display:flex;gap:10px;align-items:center;text-align:left;margin:0 0 4px;min-height:40px}
+  #sheet .row b{min-width:64px;flex:none}
+  #sheet .past{opacity:.55}
+  .badge{display:inline-block;padding:1px 7px;border-radius:5px;font-weight:700}
+  .walk{font-size:12px;opacity:.75}
+  .card{border-bottom:1px solid #8886;padding:4px 0 8px}
+  .primary,body.night .primary{background:#1d5fa8!important;color:#fff!important}
+  body.night #sheet{background:#152030f7;color:#e6edf5}
+  body.night #sheet button,body.night #sheet input,body.night #sheet select{background:#223248;color:#e6edf5;border-color:#3b4f6b;color-scheme:dark}
+  #sheet input,#sheet select{font:inherit;font-size:16px;width:100%;box-sizing:border-box;min-height:42px;margin:0 0 6px;padding:6px 8px;border:1px solid #bbc4cc;border-radius:6px}
+  @media (max-width:600px){
+    #sheet{left:0;right:0;top:auto;bottom:calc(40px + env(safe-area-inset-bottom));width:auto;height:46%;border-radius:14px}
+  }
 </style>
 </head>
 <body>
@@ -61,6 +80,7 @@
     <option value="13.7373,51.0504">Dresden</option>
     <option value="9.7320,52.3759">Hannover</option>
   </select>
+  <button id="route" class="primary">Route planen</button>
   <button id="locate">Zu meinem Standort</button>
   <input type="text" id="line" placeholder="Linie filtern, z. B. 136" aria-label="Linie filtern">
   <div id="kinds">
@@ -77,6 +97,10 @@
   </select>
   </div>
   <div id="status">Karte wird geladen …</div>
+</div>
+<div id="sheet" hidden>
+  <header><h2 id="sheet-title"></h2><button id="sheet-close" aria-label="Schließen">✕</button></header>
+  <div id="sheet-body"></div>
 </div>
 <script>
 "use strict";
@@ -110,7 +134,7 @@ map.addControl(new maplibregl.AttributionControl({ compact: matchMedia("(max-wid
 
 let vehicles = new Map();   // tripId -> Liste der Abschnitte
 let shown = new Map();      // tripId -> aktuell gezeichneter Zustand
-let selected = null, popup = null, controller = null, updated = null, ready = false;
+let controller = null, updated = null, ready = false;
 
 function decode(str, precision) {
   const f = Math.pow(10, precision), out = [];
@@ -177,6 +201,7 @@ function applyNight() {
   document.body.classList.toggle("night", n > 0.5);
   map.setPaintProperty("veh-label", "text-color", n > 0.5 ? "#fff" : "#16202a");
   map.setPaintProperty("veh-label", "text-halo-color", n > 0.5 ? "#000" : "#fff");
+  nightExtras(n);
   return n;
 }
 
@@ -368,28 +393,8 @@ function draw() {
     }
   });
   map.getSource("vehicles").setData({ type: "FeatureCollection", features });
-  if (selected && popup) {
-    const v = shown.get(selected);
-    if (v) popup.setLngLat(v.pos).setDOMContent(info(v));
-    else popup.remove();
-  }
   if (updated && zoom >= minZoom()) status(shown.size + " Fahrzeuge, davon " + live +
     " mit Echtzeit. Stand " + updated.toLocaleTimeString("de-DE") + ". Graues Dach: nur Fahrplan.");
-}
-
-function info({ seg, name }) {
-  const el = document.createElement("div");
-  const line = (text, tag = "div") => { const n = document.createElement(tag); n.textContent = text; el.append(n); };
-  const time = s => new Date(s).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
-  line("Linie " + name, "b");
-  line("Von: " + seg.from.name);
-  line("Nächster Halt: " + seg.to.name);
-  line("Ankunft dort: " + time(seg.arrival));
-  if (seg.realTime) {
-    const d = Math.round((Date.parse(seg.arrival) - Date.parse(seg.scheduledArrival)) / 60000);
-    line(d === 0 ? "Pünktlich" : d > 0 ? "+" + d + " Min. Verspätung" : -d + " Min. zu früh");
-  } else line("Keine Echtzeitdaten, Position laut Fahrplan");
-  return el;
 }
 
 map.on("load", () => {
@@ -402,26 +407,13 @@ map.on("load", () => {
   map.addLayer({ id: "models", type: "fill-extrusion", source: "vehicles", filter: ["==", ["get", "part"], "model"],
     paint: { "fill-extrusion-color": ["get", "color"], "fill-extrusion-base": ["get", "base"],
              "fill-extrusion-height": ["get", "height"], "fill-extrusion-vertical-gradient": false } });
-  // Antippen mit etwas Spielraum, damit es auch mit dem Finger klappt
-  map.on("click", e => {
-    const { x, y } = e.point;
-    const hit = map.queryRenderedFeatures([[x - 14, y - 14], [x + 14, y + 14]], { layers: ["models"] })[0];
-    const v = hit && shown.get(hit.properties.id);
-    if (!v) return;
-    if (popup) popup.remove();
-    const p = new maplibregl.Popup({ closeOnClick: false, offset: 14, maxWidth: "260px" })
-      .setLngLat(v.pos).setDOMContent(info(v)).addTo(map);
-    p.on("close", () => { if (popup === p) { popup = null; selected = null; } });
-    popup = p; selected = hit.properties.id;
-  });
-  map.on("mouseenter", "models", () => map.getCanvas().style.cursor = "pointer");
-  map.on("mouseleave", "models", () => map.getCanvas().style.cursor = "");
   // Liniennummer über jedem Fahrzeug
   map.addLayer({ id: "veh-label", type: "symbol", source: "vehicles", minzoom: 13,
     filter: ["==", ["get", "part"], "label"],
     layout: { "text-field": ["get", "name"], "text-font": ["Noto Sans Bold"], "text-size": 12,
               "text-offset": [0, -1.6] },
     paint: { "text-color": "#16202a", "text-halo-color": "#fff", "text-halo-width": 2 } });
+  initExtras();
   ready = true;
   load();
   setInterval(load, REFRESH_MS);
@@ -446,6 +438,314 @@ $("locate").onclick = () => {
     p => map.jumpTo({ center: [p.coords.longitude, p.coords.latitude], zoom: 17 }),
     () => status("Standort nicht verfügbar. Wähle eine Stadt."));
 };
+
+// ---------- Haltestellen, Abfahrten, Linienverlauf und Routen ----------
+const BASE = "https://api.transitous.org/api/";
+const EMPTY = { type: "FeatureCollection", features: [] };
+let sheetSeq = 0, stopSeq = 0, stopTimer, poiLayers = [];
+const places = { from: null, to: null };
+
+async function api(path, params) {
+  const res = await fetch(BASE + path + "?" + new URLSearchParams(params));
+  if (!res.ok) throw new Error("HTTP " + res.status);
+  return res.json();
+}
+function el(tag, text, cls) {
+  const n = document.createElement(tag);
+  if (text !== undefined) n.textContent = text;
+  if (cls) n.className = cls;
+  return n;
+}
+const clock = s => new Date(s).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+const delayText = (actual, planned) => {
+  if (!actual || !planned) return "";
+  const d = Math.round((Date.parse(actual) - Date.parse(planned)) / 60000);
+  return d ? (d > 0 ? " +" : " ") + d : "";
+};
+const lineColor = o => {
+  const c = (o.routeColor || "").replace("#", "");
+  return /^[0-9a-f]{6}$/i.test(c) ? "#" + c : FALLBACK[o.mode] || "#1d5fa8";
+};
+function badge(o) {
+  const b = el("span", o.displayName || o.routeShortName || "?", "badge");
+  b.style.background = lineColor(o);
+  const t = (o.routeTextColor || "").replace("#", "");
+  b.style.color = /^[0-9a-f]{6}$/i.test(t) ? "#" + t : "#fff";
+  return b;
+}
+
+// Seitenfenster: gibt eine Funktion zurück, die meldet, ob der Inhalt noch aktuell ist
+function openSheet(title) {
+  const seq = ++sheetSeq;
+  $("sheet-title").replaceChildren(title);
+  $("sheet-body").replaceChildren(el("p", "Wird geladen …"));
+  $("sheet").hidden = false;
+  $("panel").classList.add("closed");
+  return () => seq === sheetSeq;
+}
+function closeSheet() {
+  sheetSeq++;
+  $("sheet").hidden = true;
+  drawPath([], []);
+}
+const failed = e => $("sheet-body").replaceChildren(el("p", "Abruf fehlgeschlagen (" + e.message + "). Bitte erneut versuchen."));
+
+// Linien und Halte auf der Karte zeichnen
+function drawPath(legs, stops, fit) {
+  const features = [];
+  const bounds = new maplibregl.LngLatBounds();
+  for (const l of legs) {
+    const coords = l.legGeometry ? decode(l.legGeometry.points, l.legGeometry.precision ?? 6)
+                                 : [[l.from.lon, l.from.lat], [l.to.lon, l.to.lat]];
+    coords.forEach(c => bounds.extend(c));
+    features.push({ type: "Feature", geometry: { type: "LineString", coordinates: coords },
+      properties: { walk: l.mode === "WALK", color: l.mode === "WALK" ? "#6b7785" : lineColor(l) } });
+  }
+  for (const s of stops) features.push({ type: "Feature",
+    geometry: { type: "Point", coordinates: [s.lon, s.lat] }, properties: { name: s.name, color: s.color } });
+  map.getSource("path").setData({ type: "FeatureCollection", features });
+  if (fit && !bounds.isEmpty()) {
+    const small = matchMedia("(max-width:600px)").matches;
+    map.fitBounds(bounds, { maxZoom: 16, pitch: 30, duration: 700,
+      padding: small ? { top: 90, left: 30, right: 60, bottom: innerHeight * 0.5 }
+                     : { top: 60, left: 320, right: 420, bottom: 60 } });
+  }
+}
+
+// Linienverlauf eines Fahrzeugs oder einer Abfahrt
+async function showTrip(tripId, name, subtitle) {
+  const current = openSheet("Linie " + name);
+  try {
+    const trip = await api("v6/trip", { tripId });
+    if (!current()) return;
+    const legs = trip.legs.filter(l => l.mode !== "WALK");
+    if (!legs.length) throw new Error("keine Strecke");
+    const stops = legs.flatMap(l => [l.from, ...(l.intermediateStops || []), l.to]
+      .map(s => ({ ...s, color: lineColor(l) })))
+      .filter((s, i, a) => !i || s.stopId !== a[i - 1].stopId);
+    drawPath(legs, stops, true);
+    const head = el("p");
+    head.append(badge(legs[0]), " nach " + (legs[0].headsign || stops[stops.length - 1].name));
+    const list = el("div");
+    for (const s of stops) {
+      const when = s.departure || s.arrival, planned = s.scheduledDeparture || s.scheduledArrival;
+      const row = el("button", undefined, "row" + (Date.parse(when) < Date.now() ? " past" : ""));
+      row.append(el("b", when ? clock(when) + delayText(when, planned) : ""), el("span", s.name));
+      row.onclick = () => map.easeTo({ center: [s.lon, s.lat], zoom: 16.5 });
+      list.append(row);
+    }
+    $("sheet-body").replaceChildren(head, ...(subtitle ? [el("p", subtitle)] : []), list);
+  } catch (e) { if (current()) failed(e); }
+}
+
+// Nächste Abfahrten einer Haltestelle
+async function showStop(stopId, name) {
+  const current = openSheet(name);
+  drawPath([], []);
+  try {
+    const data = await api("v6/stoptimes", { stopId, n: "20" });
+    if (!current()) return;
+    const list = el("div");
+    for (const s of data.stopTimes) {
+      const when = s.place.departure;
+      if (!when) continue;
+      const row = el("button", undefined, "row");
+      const gone = s.cancelled || s.tripCancelled;
+      const info = el("span");
+      info.append(badge(s), " " + (s.headsign || s.tripTo?.name || "") +
+        (s.place.track ? " · Gleis/Steig " + s.place.track : "") + (gone ? " · fällt aus" : ""));
+      row.append(el("b", clock(when) + delayText(when, s.place.scheduledDeparture)), info);
+      row.onclick = () => showTrip(s.tripId, s.displayName || "?");
+      list.append(row);
+    }
+    $("sheet-body").replaceChildren(list.childElementCount ? list : el("p", "Keine Abfahrten gefunden."));
+  } catch (e) { if (current()) failed(e); }
+}
+
+// Haltestellen im sichtbaren Ausschnitt
+async function loadStops() {
+  const seq = ++stopSeq;
+  if (map.getZoom() < 13.5) return map.getSource("stops").setData(EMPTY);
+  const b = map.getBounds(), c = map.getCenter();
+  try {
+    const data = await api("v6/map/stops", {
+      min: Math.max(b.getSouth(), c.lat - 0.03) + "," + Math.min(b.getEast(), c.lng + 0.05),
+      max: Math.min(b.getNorth(), c.lat + 0.03) + "," + Math.max(b.getWest(), c.lng - 0.05) });
+    if (seq !== stopSeq) return;
+    const seen = new Map();   // Steige derselben Haltestelle zusammenfassen
+    for (const s of data) {
+      const key = s.parentId || s.name;
+      if (s.stopId && !seen.has(key)) seen.set(key, s);
+    }
+    map.getSource("stops").setData({ type: "FeatureCollection", features: [...seen.values()].map(s => ({
+      type: "Feature", geometry: { type: "Point", coordinates: [s.lon, s.lat] },
+      properties: { id: s.parentId || s.stopId, name: s.name } })) });
+  } catch (e) { /* beim nächsten Verschieben neuer Versuch */ }
+}
+
+// ---------- Routenplaner ----------
+function placeField(key, label) {
+  const box = el("div"), input = el("input"), hits = el("div");
+  input.type = "text"; input.placeholder = label; input.setAttribute("aria-label", label);
+  input.value = places[key]?.label || "";
+  let timer, seq = 0;
+  input.oninput = () => {
+    places[key] = null; clearTimeout(timer);
+    const text = input.value.trim(), mine = ++seq;
+    if (text.length < 3) return hits.replaceChildren();
+    timer = setTimeout(async () => {
+      try {
+        const c = map.getCenter();
+        const data = await api("v1/geocode", { text, language: "de", place: c.lat + "," + c.lng });
+        if (mine !== seq) return;
+        hits.replaceChildren(...data.slice(0, 6).map(m => {
+          const town = (m.areas?.find(a => a.default) || m.areas?.find(a => a.adminLevel === 8))?.name;
+          const street = m.type === "ADDRESS" && m.street ? m.street + " " + (m.houseNumber || "") : m.name;
+          const full = [street.trim(), town].filter(Boolean).join(", ");
+          const row = el("button", full + (m.type === "STOP" ? " (Haltestelle)" : ""), "row");
+          row.onclick = () => {
+            places[key] = { label: full, value: m.type === "STOP" ? m.id : m.lat + "," + m.lon };
+            input.value = full; hits.replaceChildren();
+          };
+          return row;
+        }));
+      } catch (e) { hits.replaceChildren(el("p", "Adresssuche nicht erreichbar.")); }
+    }, 450);
+  };
+  box.append(input, hits);
+  return box;
+}
+
+function showPlanner() {
+  openSheet("Route planen");
+  drawPath([], []);
+  const from = placeField("from", "Von: Adresse oder Haltestelle");
+  const here = el("button", "Start: mein Standort");
+  here.onclick = () => navigator.geolocation?.getCurrentPosition(p => {
+    places.from = { label: "Mein Standort", value: p.coords.latitude + "," + p.coords.longitude };
+    from.querySelector("input").value = "Mein Standort";
+  }, () => here.textContent = "Standort nicht verfügbar");
+  const time = el("input"); time.type = "datetime-local";
+  const arrive = el("select");
+  arrive.add(new Option("Abfahrt (leer = jetzt)", "false"));
+  arrive.add(new Option("Ankunft", "true"));
+  const go = el("button", "Verbindungen suchen", "primary"), out = el("div");
+  go.onclick = async () => {
+    if (!places.from || !places.to) return out.replaceChildren(el("p", "Bitte Start und Ziel aus den Vorschlägen wählen."));
+    const current = (s => () => s === sheetSeq)(sheetSeq);
+    out.replaceChildren(el("p", "Suche läuft …"));
+    const q = { fromPlace: places.from.value, toPlace: places.to.value, arriveBy: arrive.value };
+    if (time.value) q.time = new Date(time.value).toISOString();
+    try {
+      const data = await api("v6/plan", q);
+      if (!current()) return;
+      const all = [...(data.direct || []), ...(data.itineraries || [])];
+      out.replaceChildren(...(all.length ? all.map(itinerary) : [el("p", "Keine Verbindung gefunden.")]));
+    } catch (e) { if (current()) out.replaceChildren(el("p", "Abruf fehlgeschlagen (" + e.message + ").")); }
+  };
+  $("sheet-body").replaceChildren(from, here, placeField("to", "Nach: Adresse oder Haltestelle"), arrive, time, go, out);
+}
+
+function itinerary(it) {
+  const card = el("div", undefined, "card"), head = el("button", undefined, "row"), legs = el("div"), steps = el("div");
+  const changes = it.transfers === 1 ? "1 Umstieg" : it.transfers + " Umstiege";
+  head.append(el("b", clock(it.startTime) + " – " + clock(it.endTime)),
+              el("span", Math.round(it.duration / 60) + " Min. · " + changes));
+  for (const l of it.legs) {
+    legs.append(l.mode === "WALK" ? el("span", "zu Fuß " + Math.round(l.duration / 60) + "′", "walk") : badge(l), " ");
+    const step = el("p", clock(l.startTime) + delayText(l.startTime, l.scheduledStartTime) + " " + l.from.name +
+      (l.from.track ? " (Gleis/Steig " + l.from.track + ")" : "") + " → " +
+      (l.mode === "WALK" ? "zu Fuß" : (l.displayName || "") + " Richtung " + (l.headsign || "?")) +
+      " → " + clock(l.endTime) + " " + l.to.name + (l.cancelled ? " · fällt aus" : ""));
+    steps.append(step);
+  }
+  steps.hidden = true;
+  head.onclick = () => {
+    card.parentNode.querySelectorAll(".card > div:last-child").forEach(d => d.hidden = true);
+    steps.hidden = false;
+    const stops = it.legs.filter(l => l.mode !== "WALK")
+      .flatMap(l => [l.from, ...(l.intermediateStops || []), l.to].map(s => ({ ...s, color: lineColor(l) })));
+    drawPath(it.legs, stops, true);
+  };
+  card.append(head, legs, steps);
+  return card;
+}
+
+// ---------- Kartenebenen ----------
+function initExtras() {
+  map.addSource("path", { type: "geojson", data: EMPTY });
+  map.addSource("stops", { type: "geojson", data: EMPTY });
+  // Beschriftungen und POI-Symbole der Grundkarte über den Nachtschleier heben
+  for (const l of map.getStyle().layers) {
+    if (l.type !== "symbol" || !["poi", "transportation_name", "place"].includes(l["source-layer"])) continue;
+    poiLayers.push({ id: l.id, color: map.getPaintProperty(l.id, "text-color") ?? "#000000",
+      halo: map.getPaintProperty(l.id, "text-halo-color") ?? "rgba(0,0,0,0)",
+      width: map.getPaintProperty(l.id, "text-halo-width") ?? 0 });
+    map.moveLayer(l.id, "beams");
+  }
+  const add = layer => map.addLayer(layer, "beams");
+  const isLine = ["==", ["geometry-type"], "LineString"], isPoint = ["==", ["geometry-type"], "Point"];
+  const round = { "line-cap": "round", "line-join": "round" };
+  add({ id: "path-case", type: "line", source: "path", filter: isLine, layout: round,
+    paint: { "line-color": "#fff", "line-width": 9, "line-opacity": 0.85 } });
+  add({ id: "path-line", type: "line", source: "path", layout: round,
+    filter: ["all", isLine, ["==", ["get", "walk"], false]],
+    paint: { "line-color": ["get", "color"], "line-width": 5 } });
+  add({ id: "path-walk", type: "line", source: "path", filter: ["all", isLine, ["==", ["get", "walk"], true]],
+    paint: { "line-color": ["get", "color"], "line-width": 4, "line-dasharray": [1, 1.5] } });
+  add({ id: "path-stops", type: "circle", source: "path", filter: isPoint,
+    paint: { "circle-radius": 5, "circle-color": "#fff", "circle-stroke-width": 3,
+             "circle-stroke-color": ["get", "color"] } });
+  add({ id: "path-names", type: "symbol", source: "path", filter: isPoint, minzoom: 13,
+    layout: { "text-field": ["get", "name"], "text-font": ["Noto Sans Bold"], "text-size": 12,
+              "text-offset": [0, 1.2], "text-anchor": "top" },
+    paint: { "text-color": "#16202a", "text-halo-color": "#fff", "text-halo-width": 2 } });
+  add({ id: "stops-glow", type: "circle", source: "stops",
+    paint: { "circle-radius": 16, "circle-color": "#ffd44d", "circle-blur": 1, "circle-opacity": 0 } });
+  add({ id: "stops", type: "circle", source: "stops",
+    paint: { "circle-radius": 6, "circle-color": "#ffd44d", "circle-stroke-width": 2, "circle-stroke-color": "#1d5f2e" } });
+  add({ id: "stops-names", type: "symbol", source: "stops", minzoom: 15.5,
+    layout: { "text-field": ["get", "name"], "text-font": ["Noto Sans Bold"], "text-size": 11,
+              "text-offset": [0, 1], "text-anchor": "top" },
+    paint: { "text-color": "#16202a", "text-halo-color": "#fff", "text-halo-width": 1.5 } });
+
+  // Antippen: zuerst Fahrzeuge, dann Haltestellen (mit Spielraum für den Finger)
+  map.on("click", e => {
+    const { x, y } = e.point, area = [[x - 12, y - 12], [x + 12, y + 12]];
+    const car = map.queryRenderedFeatures(area, { layers: ["models"] })[0];
+    const v = car && shown.get(car.properties.id);
+    if (v) return showTrip(v.seg.trips[0].tripId, v.name,
+      v.seg.realTime ? "Position mit Echtzeitdaten" : "Position nur laut Fahrplan");
+    const stop = map.queryRenderedFeatures(area, { layers: ["stops", "path-stops"] })[0];
+    if (!stop) return;
+    if (stop.properties.id) return showStop(stop.properties.id, stop.properties.name);
+    const near = map.queryRenderedFeatures(area, { layers: ["stops"] })[0];
+    if (near) showStop(near.properties.id, near.properties.name);
+  });
+  for (const id of ["models", "stops"]) {
+    map.on("mouseenter", id, () => map.getCanvas().style.cursor = "pointer");
+    map.on("mouseleave", id, () => map.getCanvas().style.cursor = "");
+  }
+  map.on("moveend", () => { clearTimeout(stopTimer); stopTimer = setTimeout(loadStops, 700); });
+  $("sheet-close").onclick = closeSheet;
+  $("route").onclick = showPlanner;
+  loadStops();
+}
+
+// Nachts: Haltestellen leuchten, POIs und Namen hell auf dunklem Grund
+function nightExtras(n) {
+  const dark = n > 0.5;
+  map.setPaintProperty("stops-glow", "circle-opacity", 0.8 * n);
+  for (const id of ["stops-names", "path-names"]) {
+    map.setPaintProperty(id, "text-color", dark ? "#ffe9a3" : "#16202a");
+    map.setPaintProperty(id, "text-halo-color", dark ? "#000" : "#fff");
+  }
+  for (const p of poiLayers) {
+    map.setPaintProperty(p.id, "text-color", dark ? "#e8eef7" : p.color);
+    map.setPaintProperty(p.id, "text-halo-color", dark ? "#050d22" : p.halo);
+    map.setPaintProperty(p.id, "text-halo-width", dark ? 1.5 : p.width);
+  }
+}
 </script>
 <script>
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js");
