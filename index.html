@@ -183,6 +183,55 @@ function along(path, dist) {
 
 const pathLength = path => path.reduce((sum, p, i) => i ? sum + meters(path[i - 1], p) : 0, 0);
 
+// Anteil der Strecke (0..1) zur Zeit "now": erst an der Haltestelle stehen,
+// dann anfahren, gleichmäßig fahren und vor dem nächsten Halt bremsen
+function progress(seg, now) {
+  const rail = !BUS.has(seg.mode) && seg.mode !== "TRAM";
+  const total = seg.t1 - seg.t0;
+  if (total <= 0) return 1;
+  const dwell = Math.min(rail ? 30000 : 15000, total * 0.2);       // angenommene Haltezeit
+  const drive = total - dwell;
+  const u = Math.min(1, Math.max(0, (now - seg.t0 - dwell) / drive));
+  const a = Math.min(0.35, (rail ? 40000 : 12000) / drive);        // Anteil zum Beschleunigen/Bremsen
+  if (u < a) return u * u / (2 * a * (1 - a));
+  if (u > 1 - a) return 1 - (1 - u) * (1 - u) / (2 * a * (1 - a));
+  return (u - a / 2) / (1 - a);
+}
+
+// Nächstgelegener Punkt der Linie: Abstand dorthin und Streckenmeter ab Beginn
+function project(path, pos) {
+  const k = 111320 * Math.cos(pos[1] * Math.PI / 180);
+  let best = { gap: Infinity, dist: 0 }, run = 0;
+  for (let i = 1; i < path.length; i++) {
+    const ax = (path[i - 1][0] - pos[0]) * k, ay = (path[i - 1][1] - pos[1]) * 110540;
+    const bx = (path[i][0] - pos[0]) * k, by = (path[i][1] - pos[1]) * 110540;
+    const dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy);
+    const t = len ? Math.min(1, Math.max(0, -(ax * dx + ay * dy) / (len * len))) : 0;
+    const gap = Math.hypot(ax + t * dx, ay + t * dy);
+    if (gap < best.gap) best = { gap, dist: run + t * len };
+    run += meters(path[i - 1], path[i]);
+  }
+  return best;
+}
+
+// Nach neuen Daten nicht springen, sondern innerhalb weniger Sekunden hingleiten
+const GLIDE_MS = 5000;
+const motion = new Map();     // tripId -> { pos, version, offset, since }
+let dataVersion = 0;
+function smoothDistance(id, seg, target, now) {
+  let m = motion.get(id);
+  if (!m || now - m.seen > 3000) m = { version: dataVersion, offset: 0, since: now };
+  if (m.version !== dataVersion) {
+    const old = project(seg.path, m.pos), diff = old.dist - target;
+    m.offset = old.gap < 40 && Math.abs(diff) < 600 ? diff : 0;    // große Abweichungen direkt übernehmen
+    m.since = now; m.version = dataVersion;
+  }
+  const rest = Math.max(0, 1 - (now - m.since) / GLIDE_MS);
+  const dist = Math.min(seg.len, Math.max(0, target + m.offset * rest * rest));
+  m.seen = now; motion.set(id, m);
+  return dist;
+}
+
 // Höhe der Sonne über dem Horizont in Grad (Näherung)
 function sunElevation(date, lat, lon) {
   const rad = Math.PI / 180, d = date / 86400000 - 10957.5;
@@ -429,7 +478,7 @@ async function load() {
       next.get(id).push(seg);
     }
     next.forEach(list => list.sort((x, y) => x.t0 - y.t0));
-    vehicles = next; updated = new Date();
+    vehicles = next; updated = new Date(); dataVersion++;
   } catch (e) {
     if (e.name !== "AbortError") status("Daten gerade nicht abrufbar (" + e.message + "). Neuer Versuch folgt.");
   }
@@ -459,11 +508,11 @@ function draw() {
     const name = seg.trips[0].displayName || "?";
     if (lineFocus ? name !== lineFocus.name || kind !== KIND[lineFocus.mode]
                   : filter && name.toLowerCase().replace(/^bus\s*/, "") !== filter) return;
-    const t = Math.min(1, Math.max(0, (now - seg.t0) / Math.max(1, seg.t1 - seg.t0)));
     if (seg.len === undefined) seg.len = pathLength(seg.path);
-    const dist = seg.len * t;
+    const dist = smoothDistance(id, seg, seg.len * progress(seg, now), now);
     const head = along(seg.path, dist), { pos, angle } = head;
     shown.set(id, { seg, name, pos });
+    motion.get(id).pos = pos;
     if (seg.realTime) live++;
     if (!view.contains(pos)) return;                 // nur Sichtbares zeichnen
     features.push({ type: "Feature", geometry: { type: "Point", coordinates: pos },
@@ -819,7 +868,7 @@ function followStep() {
   follow.seen = now;
   const d = delayText(v.seg.arrival, v.seg.realTime ? v.seg.scheduledArrival : null);
   $("follow-text").textContent = "Linie " + v.name + " · nächster Halt " + v.seg.to.name + ", " +
-    clock(v.seg.arrival) + (d ? " (" + d.trim() + " Min.)" : "") + (v.seg.realTime ? "" : " · laut Fahrplan");
+    clock(v.seg.arrival) + (d ? " (" + d.trim() + " Min.)" : "") + (v.seg.realTime ? " · Position geschätzt" : " · Position geschätzt, nur Fahrplan");
   // Während Finger oder Maus die Karte bedienen, nicht dazwischenfahren
   if (pointerDown || now < holdUntil) return;
   if (follow.first) {
