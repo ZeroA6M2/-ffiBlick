@@ -4,6 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Busblick 3D</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#14233b">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Busblick">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <style>
@@ -440,6 +446,9 @@ $("locate").onclick = () => {
     p => map.jumpTo({ center: [p.coords.longitude, p.coords.latitude], zoom: 17 }),
     () => status("Standort nicht verfügbar. Wähle eine Stadt."));
 };
+</script>
+<script>
+if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js");
 </script>
 </body>
 </html>
