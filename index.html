@@ -93,6 +93,7 @@
     <label><input type="checkbox" id="k-sbahn" checked> S-Bahnen</label>
     <label><input type="checkbox" id="k-train" checked> Züge</label>
   </div>
+  <label><input type="checkbox" id="glassy" checked> Gebäude durchsichtig</label>
   <select id="daytime" aria-label="Tageszeit">
     <option value="auto">Tageszeit: automatisch</option>
     <option value="day">Immer Tag</option>
@@ -530,6 +531,7 @@ map.on("load", () => {
               "text-offset": [0, -1.6] },
     paint: { "text-color": "#16202a", "text-halo-color": "#fff", "text-halo-width": 2 } });
   initExtras();
+  initBuildings();
   ready = true;
   load();
   setInterval(load, REFRESH_MS);
@@ -837,6 +839,30 @@ function initFollow() {
   setInterval(() => { if (follow && !document.hidden) loadStops(); }, 8000);
 }
 
+// ---------- Gebäude ----------
+let buildings = [];
+// Gebäude erst nach den Fahrzeugen zeichnen: Halbdurchsichtig scheinen diese dann durch
+function initBuildings() {
+  for (const l of map.getStyle().layers) {
+    if (l.type !== "fill-extrusion" || l.source === "vehicles") continue;
+    buildings.push({ id: l.id, color: map.getPaintProperty(l.id, "fill-extrusion-color") ?? "#000000",
+      opacity: map.getPaintProperty(l.id, "fill-extrusion-opacity") ?? 1 });
+    map.moveLayer(l.id, "veh-label");
+  }
+  // Haltestellen und Beschriftungen bleiben über den Gebäuden
+  for (const id of [...poiLayers.map(p => p.id), "path-names", "stops-glow", "stops", "stops-names"])
+    map.moveLayer(id, "veh-label");
+  $("glassy").onchange = applyBuildings;
+  applyBuildings();
+}
+function applyBuildings() {
+  for (const b of buildings) {
+    map.setPaintProperty(b.id, "fill-extrusion-opacity", $("glassy").checked ? 0.35 : b.opacity);
+    // Über dem Nachtschleier müssen die Gebäude selbst dunkel werden
+    map.setPaintProperty(b.id, "fill-extrusion-color", lastNight > 0.5 ? "#26344f" : b.color);
+  }
+}
+
 // ---------- Kartenebenen ----------
 function initExtras() {
   map.addSource("path", { type: "geojson", data: EMPTY });
@@ -900,6 +926,7 @@ function initExtras() {
 
 // Nachts: Haltestellen leuchten, POIs und Namen hell auf dunklem Grund
 function nightExtras(n) {
+  applyBuildings();
   const dark = n > 0.5;
   map.setPaintProperty("stops-glow", "circle-opacity", 0.8 * n);
   for (const id of ["stops-names", "path-names"]) {
