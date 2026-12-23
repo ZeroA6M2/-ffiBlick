@@ -204,6 +204,9 @@
   /* Rollbalken passend zum Tag- und Nachtmodus */
   #sheet-body,#panel,.hits{scrollbar-width:thin;scrollbar-color:#8886 transparent}
   body.night #sheet-body,body.night #panel{color-scheme:dark}
+  .hits button.recent::before{content:"↺";display:inline-block;width:20px;color:var(--muted)}
+  .hits button.forget{color:var(--muted);font-size:12px}
+  #sheet .hits{max-height:40vh;overflow:auto}
 </style>
 </head>
 <body>
@@ -1588,7 +1591,29 @@ function markFilled() {
   $("routecard").classList.toggle("filled", !!(texts.from || texts.to));
   document.body.classList.toggle("both-filled", !!(texts.from && texts.to));
 }
+// ---------- Zuletzt verwendete Adressen und Haltestellen (nur auf diesem Gerät) ----------
+const RECENT_MAX = 8;
+let recent = store.get("recent", []);
+function remember(place) {
+  if (!place?.label || place.label === "Mein Standort") return;
+  recent = [{ label: place.label, value: place.value, stop: !!place.stop },
+            ...recent.filter(r => r.value !== place.value && r.label !== place.label)].slice(0, RECENT_MAX);
+  store.set("recent", recent);
+}
+function placeRow(key, place, cls) {
+  const row = el("button", place.label + (place.stop ? " (Haltestelle)" : ""), "row" + (cls ? " " + cls : ""));
+  row.type = "button";
+  row.onclick = () => setPlace(key, { label: place.label, value: place.value, stop: place.stop });
+  return row;
+}
+// Passend zum Getippten; ohne Eingabe alle. Die Adresse im anderen Feld entfällt.
+function recentRows(key, text) {
+  const other = places[key === "from" ? "to" : "from"]?.value, q = text.toLowerCase();
+  return recent.filter(r => r.value !== other && r.value !== places[key]?.value && r.label.toLowerCase().includes(q))
+    .slice(0, q ? 3 : RECENT_MAX).map(r => placeRow(key, r, "recent"));
+}
 function setPlace(key, place) {
+  remember(place);
   places[key] = place; texts[key] = place?.label || "";
   clearHits(); syncPlaces();
 }
@@ -1620,7 +1645,7 @@ async function resolvePlace(key) {
   if (!text) return false;
   const best = (await findPlaces(text))[0];
   if (!best || texts[key].trim() !== text) return false;
-  setPlace(key, { label: best.label, value: best.value });
+  setPlace(key, { label: best.label, value: best.value, stop: best.stop });
   return true;
 }
 // Adressen mit einem Tipp löschen; alte Ergebnisse passen dann nicht mehr
@@ -1643,30 +1668,37 @@ function placeField(key, label, submit) {
   let timer, seq = 0;
   input.onfocus = () => {
     clearHits();
-    if (texts[key]) return;
+    // Bei selbst getipptem, noch nicht gewähltem Text keine Liste darüberlegen
+    if (texts[key] && !places[key]) return;
     const here = el("button", "Mein Standort", "row");
     here.type = "button";
     here.onclick = () => useLocation(key, here);
-    hits.replaceChildren(here);
+    const rows = recentRows(key, "");
+    if (texts[key] && !rows.length) return;
+    let forget = [];
+    if (rows.length) {
+      const b = el("button", "Verlauf löschen", "row forget");
+      b.type = "button";
+      b.onclick = () => { recent = []; store.set("recent", recent); clearHits(); };
+      forget = [b];
+    }
+    hits.replaceChildren(...(texts[key] ? [] : [here]), ...rows, ...forget);
   };
-  input.onkeydown = e => { if (e.key === "Enter") { clearTimeout(timer); seq++; input.blur(); submit(); } };
+  input.onkeydown = e => { if (e.key === "Escape") { seq++; clearHits(); return; } if (e.key === "Enter") { clearTimeout(timer); seq++; input.blur(); submit(); } };
   input.oninput = () => {
     places[key] = null; texts[key] = input.value; clearTimeout(timer);
     markFilled();
     const text = input.value.trim(), mine = ++seq;
-    hits.replaceChildren();
+    const known = text ? recentRows(key, text) : [];
+    hits.replaceChildren(...known);
     if (text.length < 3) return;
     timer = setTimeout(async () => {
       try {
         const found = await findPlaces(text);
         if (mine !== seq || places[key] || document.activeElement !== input) return;
-        hits.replaceChildren(...found.slice(0, 5).map(m => {
-          const row = el("button", m.label + (m.stop ? " (Haltestelle)" : ""), "row");
-          row.type = "button";
-          row.onclick = () => setPlace(key, { label: m.label, value: m.value });
-          return row;
-        }));
-      } catch (e) { hits.replaceChildren(el("p", "Adresssuche nicht erreichbar.")); }
+        const shown = new Set(recentRows(key, text).map(r => r.textContent));
+        hits.replaceChildren(...known, ...found.slice(0, 5).map(m => placeRow(key, m)).filter(r => !shown.has(r.textContent)));
+      } catch (e) { hits.replaceChildren(...known, el("p", "Adresssuche nicht erreichbar.")); }
     }, 450);
   };
   const clear = el("button", "✕", "clear");
