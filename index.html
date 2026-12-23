@@ -135,6 +135,44 @@
   #sheet .cats button[aria-pressed=true]{background:var(--strong);color:var(--on-strong)}
   #sheet textarea{width:100%;box-sizing:border-box;min-height:70px;margin:0 0 8px;padding:8px 10px;font:inherit;font-size:16px;color:inherit;border:1px solid var(--line);border-radius:12px;background:var(--soft)}
   #sheet button.more{width:100%;min-height:44px;margin:10px 0 4px;border-radius:12px;background:var(--soft)}
+  .card.it{margin:0 0 10px;padding:0 12px;border:1px solid var(--line);border-radius:16px}
+  .card.it.open{border:2px solid var(--muted)}
+  #sheet button.it-head{display:block;width:100%;text-align:left;padding:12px 0}
+  .it-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+  .it-top b{font-size:19px}
+  .it-top span{font-weight:600}
+  .it-bar{display:flex;gap:3px;margin:8px 0}
+  .it-bar .seg{flex-basis:0;min-width:34px;height:24px;padding:0 4px;box-sizing:border-box;border-radius:7px;font-size:13px;line-height:24px;text-align:center;overflow:hidden;white-space:nowrap}
+  .it-bar .foot{min-width:26px;font-size:11px;color:var(--muted);border:2px dotted var(--muted);line-height:20px}
+  .it-sub{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;font-size:13px;color:var(--muted)}
+  .track{display:inline-block;padding:2px 8px;border-radius:6px;background:var(--strong);color:var(--on-strong);font-size:13px;font-weight:700;white-space:nowrap}
+  .track.changed{background:#f59e0b;color:#111827}
+  .cancel{color:#dc2626}
+  .tl{border-top:1px solid var(--line);padding:12px 0}
+  .tl-stop,.tl-ride,.tl-walk{display:grid;grid-template-columns:48px 16px 1fr;column-gap:8px}
+  .tl-time{display:flex;flex-direction:column;line-height:1.2}
+  .tl-time small{font-size:11px;font-weight:700}
+  .late{color:#dc2626}
+  .ok{color:#16a34a}
+  .tl-dot{position:relative}
+  .tl-dot::after{content:"";position:absolute;left:1px;top:2px;width:8px;height:8px;border:3px solid var(--c);border-radius:50%;background:#fff;z-index:1}
+  .board .tl-dot::before,.alight .tl-dot::before{content:"";position:absolute;left:5px;width:6px;background:var(--c)}
+  .board .tl-dot::before{top:9px;bottom:0}
+  .alight .tl-dot::before{top:0;height:9px}
+  .tl-info{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0;overflow-wrap:anywhere}
+  .tl-bar{justify-self:center;width:6px;background:var(--c)}
+  .tl-ride .tl-info{margin:8px 0;padding:8px 10px;border-radius:12px;background:var(--soft)}
+  .tl-line{display:flex;gap:8px;align-items:center}
+  .tl-info small,.tl-info summary{font-size:12px;color:var(--muted)}
+  .tl-info details{align-self:stretch}
+  .tl-info summary{cursor:pointer;padding:6px 0}
+  .via{display:flex;gap:10px;font-size:13px;padding:3px 0}
+  .via span:first-child{flex:none;width:38px;color:var(--muted)}
+  .tl-walk{font-size:13px;color:var(--muted)}
+  .tl-walk .tl-bar{width:0;background:none;border-left:4px dotted var(--muted)}
+  .tl-walk>span:last-child{padding:8px 0}
+  .tl-change{margin:8px 0 8px 72px;padding:6px 10px;border:1px dashed var(--muted);border-radius:10px;font-size:13px;font-weight:600}
+  .tl-change.tight{border-color:#f59e0b;background:#f59e0b22}
 </style>
 </head>
 <body>
@@ -203,7 +241,8 @@ const KIND = { BUS: "bus", COACH: "bus", TRAM: "tram", SUBWAY: "ubahn", SUBURBAN
   REGIONAL_RAIL: "train", REGIONAL_FAST_RAIL: "train" };
 const FAR = new Set(["HIGHSPEED_RAIL", "LONG_DISTANCE", "NIGHT_RAIL"]);
 const FALLBACK = { BUS: "#8e1f7e", COACH: "#8e1f7e", TRAM: "#c4262e", SUBWAY: "#1455a8",
-  SUBURBAN: "#17813f", REGIONAL_RAIL: "#a3243b", REGIONAL_FAST_RAIL: "#a3243b" };
+  SUBURBAN: "#17813f", REGIONAL_RAIL: "#b45309", REGIONAL_FAST_RAIL: "#b45309",
+  HIGHSPEED_RAIL: "#374151", LONG_DISTANCE: "#374151", NIGHT_RAIL: "#374151" };
 // S-Bahnen und Züge sind schon bei weiterem Ausschnitt sichtbar
 const minZoom = () => lineFocus || $("k-train").checked || $("k-sbahn").checked ? 9 : MIN_ZOOM;
 const spread = () => Math.max(1, Math.pow(2, MIN_ZOOM - map.getZoom()));
@@ -1065,12 +1104,13 @@ function drawPath(legs, stops, fit) {
       properties: { walk: l.mode === "WALK", color: l.mode === "WALK" ? "#6b7785" : lineColor(l) } });
   }
   for (const s of stops) features.push({ type: "Feature",
-    geometry: { type: "Point", coordinates: [s.lon, s.lat] }, properties: { name: s.name, color: s.color } });
+    geometry: { type: "Point", coordinates: [s.lon, s.lat] }, properties: { name: s.name, color: s.color, major: s.major !== false && !s.minor } });
   map.getSource("path").setData({ type: "FeatureCollection", features });
   if (fit && !bounds.isEmpty()) {
     const small = matchMedia("(max-width:600px)").matches;
     map.fitBounds(bounds, { maxZoom: 16, pitch: 30, duration: 700,
-      padding: small ? { top: 140, left: 30, right: 30, bottom: innerHeight * 0.5 }
+      // Die Strecke in den freien Bereich über dem Blatt legen
+      padding: small ? { top: 100, left: 30, right: 30, bottom: Math.min($("sheet").hidden ? 40 : $("sheet").offsetHeight + 60, innerHeight - 170) }
                      : { top: 130, left: 430, right: 80, bottom: 60 } });
   }
 }
@@ -1445,35 +1485,140 @@ function showPlanner() {
       }
     } catch (e) { if (current()) out.replaceChildren(el("p", "Abruf fehlgeschlagen (" + e.message + ").")); }
   };
-  go.onclick = () => search(1);
+  go.onclick = () => { openConnection = null; search(1); };
   const row = el("div", undefined, "swaprow");
   row.append(here, swap);
   $("sheet-body").replaceChildren(from, row, placeField("to", "Nach: Adresse oder Haltestelle", submit), arrive, time, go, keep, out);
   return go;
 }
 
+const MODE_NAMES = { BUS: "Bus", COACH: "Fernbus", TRAM: "Tram", SUBWAY: "U-Bahn", SUBURBAN: "S-Bahn", METRO: "S-Bahn",
+  REGIONAL_RAIL: "Regionalbahn", REGIONAL_FAST_RAIL: "Regionalexpress", HIGHSPEED_RAIL: "ICE / Fernzug",
+  LONG_DISTANCE: "Fernzug", NIGHT_RAIL: "Nachtzug", RAIL: "Zug", FERRY: "Fähre" };
+let openConnection = null; // bleibt beim Auffrischen aufgeklappt
+const minutes = (a, b) => Math.max(0, Math.round((Date.parse(b) - Date.parse(a)) / 60000));
+
+// Gleis (Bahn) bzw. Steig (Bus, Tram) als gut sichtbares Schild; Gleiswechsel wird hervorgehoben
+function platform(place, mode) {
+  const track = place.track || place.scheduledTrack;
+  if (!track) return null;
+  const word = /BUS|COACH|TRAM|FERRY/.test(mode) ? "Steig" : "Gleis";
+  const changed = place.track && place.scheduledTrack && place.track !== place.scheduledTrack;
+  return el("span", word + " " + track + (changed ? " · statt " + place.scheduledTrack : ""),
+            changed ? "track changed" : "track");
+}
+function timeCell(actual, planned, live) {
+  const cell = el("span", undefined, "tl-time");
+  cell.append(el("b", clock(actual)));
+  const d = delayText(actual, planned);
+  if (d) cell.append(el("small", d.trim(), d.includes("+") ? "late" : "ok"));
+  else if (live) cell.append(el("small", "pünktlich", "ok"));
+  return cell;
+}
+function stationRow(l, place, actual, planned, name, cls) {
+  const row = el("div", undefined, "tl-stop " + cls), info = el("span", undefined, "tl-info");
+  info.append(el("b", name));
+  const p = platform(place, l.mode);
+  if (p) info.append(p);
+  row.append(timeCell(actual, planned, l.realTime), el("span", undefined, "tl-dot"), info);
+  return row;
+}
+function timeline(it, names) {
+  const box = el("div", undefined, "tl");
+  let previous = null, walked = 0;
+  it.legs.forEach((l, i) => {
+    const from = i === 0 ? names[0] : l.from.name, to = i === it.legs.length - 1 ? names[1] : l.to.name;
+    if (l.mode === "WALK") {
+      const mins = Math.round(l.duration / 60);
+      walked += mins;
+      // Zwischen zwei Fahrten steht der Fußweg beim Umstieg
+      if (previous && it.legs.slice(i + 1).some(x => x.mode !== "WALK")) return;
+      const row = el("div", undefined, "tl-walk");
+      row.append(el("span"), el("span", undefined, "tl-bar"),
+        el("span", "Fußweg " + mins + " Min." + (l.distance ? " (" + Math.round(l.distance) + " m)" : "") + " nach " + to));
+      box.append(row);
+      return;
+    }
+    if (previous) {
+      const wait = minutes(previous.endTime, l.startTime);
+      box.append(el("div", "Umstieg · " + wait + " Min." + (walked ? " · davon " + walked + " Min. zu Fuß" : ""),
+                    wait - walked < 3 ? "tl-change tight" : "tl-change"));
+    }
+    previous = l; walked = 0;
+    const color = lineColor(l), part = el("div", undefined, "tl-leg");
+    part.style.setProperty("--c", color);
+    part.append(stationRow(l, l.from, l.startTime, l.scheduledStartTime, from, "board"));
+    const ride = el("div", undefined, "tl-ride"), info = el("div", undefined, "tl-info"), line = el("div", undefined, "tl-line");
+    line.append(badge(l), el("span", "Richtung " + (l.headsign || "?")));
+    const stops = l.intermediateStops || [];
+    const summary = (MODE_NAMES[l.mode] || "Linie") + " · " + minutes(l.startTime, l.endTime) + " Min.";
+    info.append(line);
+    if (l.cancelled) info.append(el("strong", "Fahrt fällt aus", "cancel"));
+    if (stops.length) {
+      const more = el("details");
+      more.append(el("summary", summary + " · " + stops.length + (stops.length === 1 ? " Zwischenhalt" : " Zwischenhalte")));
+      for (const st of stops) {
+        const t = st.departure || st.arrival, row = el("div", undefined, "via");
+        row.append(el("span", t ? clock(t) : ""), el("span", st.name));
+        more.append(row);
+      }
+      info.append(more);
+    } else info.append(el("small", summary));
+    ride.append(el("span"), el("span", undefined, "tl-bar"), info);
+    part.append(ride, stationRow(l, l.to, l.endTime, l.scheduledEndTime, to, "alight"));
+    box.append(part);
+  });
+  return box;
+}
 function itinerary(it) {
-  const card = el("div", undefined, "card"), head = el("button", undefined, "row"), legs = el("div"), steps = el("div");
-  const changes = it.transfers === 1 ? "1 Umstieg" : it.transfers + " Umstiege";
-  head.append(el("b", clock(it.startTime) + " – " + clock(it.endTime)),
-              el("span", Math.round(it.duration / 60) + " Min. · " + changes));
+  const card = el("div", undefined, "card it"), head = el("button", undefined, "it-head");
+  const rides = it.legs.filter(l => l.mode !== "WALK");
+  const names = ["from", "to"].map((k, i) => places[k]?.label || (i ? "Ziel" : "Start"));
+  const key = it.startTime + "|" + it.endTime + "|" + rides.map(l => l.tripId || l.mode).join();
+
+  // Kopf: Zeiten, Dauer und eine maßstäbliche Leiste in den Linienfarben
+  const top = el("span", undefined, "it-top");
+  top.append(el("b", clock(it.startTime) + " – " + clock(it.endTime)), el("span", Math.round(it.duration / 60) + " Min."));
+  const bar = el("span", undefined, "it-bar");
   for (const l of it.legs) {
-    legs.append(l.mode === "WALK" ? el("span", "zu Fuß " + Math.round(l.duration / 60) + "′", "walk") : badge(l), " ");
-    const step = el("p", clock(l.startTime) + delayText(l.startTime, l.scheduledStartTime) + " " + l.from.name +
-      (l.from.track ? " (Gleis/Steig " + l.from.track + ")" : "") + " → " +
-      (l.mode === "WALK" ? "zu Fuß" : (l.displayName || "") + " Richtung " + (l.headsign || "?")) +
-      " → " + clock(l.endTime) + " " + l.to.name + (l.cancelled ? " · fällt aus" : ""));
-    steps.append(step);
+    const mins = Math.max(1, Math.round(l.duration / 60 || minutes(l.startTime, l.endTime)));
+    const seg = l.mode === "WALK" ? el("span", mins + "′", "seg foot") : badge(l);
+    if (l.mode !== "WALK") seg.classList.add("seg");
+    seg.style.flexGrow = mins;
+    seg.title = (l.mode === "WALK" ? "Fußweg" : MODE_NAMES[l.mode] || "Linie") + ", " + mins + " Min.";
+    bar.append(seg);
   }
-  steps.hidden = true;
-  head.onclick = () => {
-    card.parentNode.querySelectorAll(".card > div:last-child").forEach(d => d.hidden = true);
-    steps.hidden = false;
-    const stops = it.legs.filter(l => l.mode !== "WALK")
-      .flatMap(l => [l.from, ...(l.intermediateStops || []), l.to].map(s => ({ ...s, color: lineColor(l) })));
-    drawPath(it.legs, stops, true);
+  const sub = el("span", undefined, "it-sub");
+  sub.append(el("span", !rides.length ? "nur zu Fuß" : it.transfers === 0 ? "direkt" : it.transfers === 1 ? "1 Umstieg" : it.transfers + " Umstiege"));
+  const first = rides[0], p = first && platform(first.from, first.mode);
+  if (p) sub.append(el("span", "ab " + clock(first.startTime)), p);
+  if (rides.some(l => l.cancelled)) sub.append(el("strong", "fällt aus", "cancel"));
+  head.type = "button";
+  head.setAttribute("aria-expanded", "false");
+  head.append(top, bar, sub);
+
+  const detail = timeline(it, names);
+  detail.hidden = true;
+  const show = open => { detail.hidden = !open; card.classList.toggle("open", open); head.setAttribute("aria-expanded", String(open)); };
+  const draw = fit => {
+    // Ein- und Ausstiege groß, Zwischenhalte klein
+    const stops = rides.flatMap(l => [{ ...l.from, major: true }, ...(l.intermediateStops || []), { ...l.to, major: true }]
+      .map(st => ({ ...st, minor: !st.major, color: lineColor(l), name: st.name === "START" ? names[0] : st.name === "END" ? names[1] : st.name })));
+    drawPath(it.legs, stops, fit);
   };
-  card.append(head, legs, steps);
+  head.onclick = () => {
+    const open = detail.hidden;
+    for (const c of card.parentNode.querySelectorAll(".it.open")) c.show(false);
+    openConnection = open ? key : null;
+    show(open);
+    if (!open) return drawPath([], []);
+    draw(true);
+    const body = $("sheet-body");
+    body.scrollTop += card.getBoundingClientRect().top - body.getBoundingClientRect().top;
+  };
+  card.show = show;
+  card.append(head, detail);
+  if (key === openConnection) { show(true); draw(false); }
   return card;
 }
 
@@ -1732,7 +1877,8 @@ function initExtras() {
   add({ id: "path-walk", type: "line", source: "path", filter: ["all", isLine, ["==", ["get", "walk"], true]],
     paint: { "line-color": ["get", "color"], "line-width": 4, "line-dasharray": [1, 1.5] } });
   add({ id: "path-stops", type: "circle", source: "path", filter: isPoint,
-    paint: { "circle-radius": 5, "circle-color": "#fff", "circle-stroke-width": 3,
+    paint: { "circle-radius": ["case", ["==", ["get", "major"], false], 3.5, 7], "circle-color": "#fff",
+             "circle-stroke-width": ["case", ["==", ["get", "major"], false], 2, 4],
              "circle-stroke-color": ["get", "color"] } });
   add({ id: "path-names", type: "symbol", source: "path", filter: isPoint, minzoom: 13,
     layout: { "text-field": ["get", "name"], "text-font": ["Noto Sans Bold"], "text-size": 12,
