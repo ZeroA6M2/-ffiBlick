@@ -14,71 +14,128 @@
 <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
 <style>
+  :root{--bg:#fff;--text:#111827;--muted:#6b7280;--line:#11182718;--soft:#f1f3f5;--shadow:0 6px 22px #0000001f;--edge:transparent;--strong:#111827;--on-strong:#fff}
+  body.night{--bg:#111827d9;--text:#f3f4f6;--muted:#9ca3af;--line:#ffffff1f;--soft:#ffffff14;--shadow:0 10px 30px #0008;--edge:#ffffff1f;--strong:#fff;--on-strong:#111827}
   html,body,#map{margin:0;height:100%;width:100%;overflow:hidden}
   @supports (height:100dvh){html,body,#map{height:100dvh}}
-  body{font:14px/1.4 system-ui,sans-serif;color:#16202a}
-  #panel{position:absolute;top:10px;left:10px;width:250px;max-width:calc(100% - 80px);background:#fffffff2;border-radius:10px;padding:12px;box-shadow:0 2px 12px #0003}
-  h1{font-size:17px;margin:0 0 8px}
-  select,input[type=text],button{font:inherit;width:100%;box-sizing:border-box;margin:0 0 6px;padding:6px 8px;border:1px solid #bbc4cc;border-radius:6px;background:#fff;color:inherit}
-  button{cursor:pointer}
-  label{display:block;margin:2px 0}
-  #status{margin-top:8px;font-size:12px;color:#4a5966}
-  .maplibregl-popup-content b{font-size:15px}
-  body.night #panel{background:#152030f2;color:#e6edf5}
-  body.night #panel select,body.night #panel input[type=text],body.night #panel button{background:#223248;border-color:#3b4f6b}
-  body.night #status{color:#9fb0c4}
-  header{display:flex;align-items:center;justify-content:space-between;gap:8px}
-  header h1{margin:0}
-  #panel #toggle{display:none;width:44px;height:44px;margin:0;flex:none}
-  #controls{margin-top:8px}
-  #kinds{display:grid;grid-template-columns:1fr 1fr;margin:0 0 6px}
-  @media (max-width:600px),(max-height:500px){
-    #panel{top:calc(8px + env(safe-area-inset-top));left:calc(8px + env(safe-area-inset-left));width:min(300px,calc(100% - 70px));padding:8px 10px;max-height:calc(100% - 60px);overflow:auto}
-    #panel #toggle{display:block}
-    #panel.closed #controls{display:none}
-    #controls select,#controls input[type=text],#controls button{font-size:16px;min-height:44px}
-    #controls input[type=checkbox]{width:22px;height:22px;vertical-align:middle}
-    #status{margin-top:4px}
-    .maplibregl-ctrl-group button{width:40px;height:40px}
-  }
-  #sheet{position:absolute;right:10px;top:120px;bottom:40px;width:360px;display:flex;flex-direction:column;background:#fffffff7;border-radius:12px;box-shadow:0 2px 14px #0004;padding:10px 12px;z-index:3}
-  #sheet[hidden]{display:none}
-  #sheet h2{font-size:16px;margin:0}
-  #sheet-close{width:40px;height:40px;flex:none;margin:0}
-  #sheet-body{overflow:auto;margin-top:6px}
-  #sheet p{margin:6px 0}
-  #sheet .row{display:flex;gap:10px;align-items:center;text-align:left;margin:0 0 4px;min-height:40px}
-  #sheet .row b{min-width:64px;flex:none}
-  #sheet .past{opacity:.55}
-  .badge{display:inline-block;padding:1px 7px;border-radius:5px;font-weight:700}
-  .walk{font-size:12px;opacity:.75}
-  .card{border-bottom:1px solid #8886;padding:4px 0 8px}
-  .primary,body.night .primary{background:#1d5fa8!important;color:#fff!important}
-  body.night #sheet{background:#152030f7;color:#e6edf5}
-  body.night #sheet button,body.night #sheet input,body.night #sheet select{background:#223248;color:#e6edf5;border-color:#3b4f6b;color-scheme:dark}
-  #sheet input,#sheet select{font:inherit;font-size:16px;width:100%;box-sizing:border-box;min-height:42px;margin:0 0 6px;padding:6px 8px;border:1px solid #bbc4cc;border-radius:6px}
-  @media (max-width:600px){
-    #sheet{left:0;right:0;top:auto;bottom:calc(40px + env(safe-area-inset-bottom));width:auto;height:46%;border-radius:14px}
-  }
-  #follow{position:absolute;left:50%;transform:translateX(-50%);bottom:44px;display:flex;align-items:center;gap:8px;width:max-content;max-width:calc(100% - 20px);box-sizing:border-box;background:#14233bf2;color:#fff;border-radius:12px;padding:6px 6px 6px 14px;box-shadow:0 2px 14px #0005;z-index:4}
-  #follow[hidden]{display:none}
-  #follow-text{white-space:pre-line}
-  #follow button{width:40px;height:40px;margin:0;flex:none;background:#223248;color:#fff;border-color:#3b4f6b}
-  #sheet h3{font-size:14px;margin:10px 0 4px}
-  #sheet .fav{display:flex;gap:6px;align-items:flex-start}
-  #sheet button.star{width:40px;height:40px;flex:none;margin:0 0 4px;padding:0;font-size:20px}
-  #sheet-title .star{vertical-align:middle}
-  .refresh{font-size:20px;line-height:1;color:#16202a}
-  .refresh.spin{animation:turn .8s linear infinite}
+  body{font:14px/1.4 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--text)}
+  svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+  button,input,select{font:inherit;color:inherit;box-sizing:border-box}
+  button{cursor:pointer;background:none;border:0;padding:0;-webkit-tap-highlight-color:transparent}
+  [hidden]{display:none!important}
+  .glass{background:var(--bg);color:var(--text);border:1px solid var(--edge);box-shadow:var(--shadow);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+  #top{position:absolute;top:calc(12px + env(safe-area-inset-top));left:12px;right:12px;max-width:390px;z-index:5;pointer-events:none}
+  #top>*{pointer-events:auto}
+  #searchbar{display:flex;align-items:center;gap:12px;height:52px;border-radius:26px;padding:0 7px 0 18px}
+  #searchbar>svg{color:var(--muted)}
+  #search{flex:1;min-width:0;border:0;background:none;outline:none;font-size:16px}
+  #search::placeholder{color:var(--muted)}
+  #route{width:38px;height:38px;border-radius:50%;background:var(--strong);color:var(--on-strong);display:flex;align-items:center;justify-content:center;flex:none}
+  #hits{margin-top:8px;border-radius:18px;padding:4px 16px;max-height:45vh;overflow:auto}
+  #hits button{display:block;width:100%;text-align:left;padding:11px 0;border-bottom:1px solid var(--line)}
+  #hits button:last-child{border-bottom:0}
+  #hits p{margin:10px 0}
+  #kinds{display:flex;gap:6px;overflow-x:auto;padding:10px 2px 14px;margin:0 -2px;scrollbar-width:none}
+  #kinds::-webkit-scrollbar{display:none}
+  #kinds label{display:flex;align-items:center;gap:6px;flex:none;box-shadow:0 2px 6px #0000001f;border-radius:20px;padding:7px 10px;font-size:12px;font-weight:600;cursor:pointer;user-select:none}
+  #kinds input{position:absolute;opacity:0;width:1px;height:1px}
+  #kinds i{width:8px;height:8px;border-radius:4px;background:var(--dot)}
+  #kinds label:has(input:not(:checked)){color:var(--muted)}
+  #kinds label:has(input:not(:checked)) i{background:#9ca3af}
+  #kinds label:has(input:focus-visible){outline:2px solid #3b82f6}
+  #toast{display:table;margin:0 auto;border-radius:16px;padding:6px 12px;font-size:12px}
+  #fabs{position:absolute;right:14px;bottom:calc(30px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px;z-index:4}
+  #fabs button{width:46px;height:46px;border-radius:50%;display:flex;align-items:center;justify-content:center}
+  #compass svg{fill:currentColor;stroke:none;opacity:.6;width:28px;height:28px}
+  #compass #needle{fill:#e3262f}
+  #compass svg path#needle{opacity:1}
+  .spin svg{animation:turn .8s linear infinite}
   @keyframes turn{to{transform:rotate(360deg)}}
+  #panel{position:absolute;right:70px;bottom:calc(30px + env(safe-area-inset-bottom));width:min(280px,calc(100% - 90px));max-height:calc(100% - 180px);overflow:auto;border-radius:20px;padding:16px;z-index:6}
+  #panel.closed{display:none}
+  #panel h1{font-size:17px;margin:0 0 10px}
+  #panel select,#panel input[type=text]{width:100%;font-size:16px;min-height:42px;margin:0 0 8px;padding:6px 10px;border:1px solid var(--line);border-radius:12px;background:var(--soft)}
+  #panel option{color:#111827}
+  #panel label{display:flex;align-items:center;gap:10px;margin:2px 0 10px}
+  #panel input[type=checkbox]{width:20px;height:20px;margin:0}
+  #status{font-size:12px;color:var(--muted)}
+  #sheet{position:absolute;left:12px;top:calc(130px + env(safe-area-inset-top));bottom:36px;width:390px;max-width:calc(100% - 24px);display:flex;flex-direction:column;border-radius:24px;padding:14px 20px;z-index:5;box-sizing:border-box}
+  #grab{display:none}
+  header{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  #sheet h2{font-size:20px;line-height:1.25;margin:0}
+  #sheet h3{font-size:14px;margin:14px 0 4px}
+  #sheet-close{width:40px;height:40px;flex:none;color:var(--muted);font-size:18px}
+  #sheet-body{overflow:auto;margin-top:6px}
+  #sheet p{margin:8px 0;color:var(--muted)}
+  #sheet .row{display:flex;gap:12px;align-items:center;width:100%;text-align:left;padding:11px 0;min-height:44px;border-bottom:1px solid var(--line)}
+  #sheet .row>b{min-width:64px;flex:none}
+  #sheet .past{opacity:.5}
+  .badge{display:inline-block;min-width:28px;text-align:center;padding:4px 7px;border-radius:8px;font-weight:700;font-size:13px}
+  #sheet .row>.badge{min-width:42px;flex:none}
+  .dest{flex:1;min-width:0;font-size:15px}
+  .dest small{display:block;color:var(--muted);font-size:12px}
+  .late{color:#e0565b;font-size:12px;font-weight:600}
+  .min{font-size:18px;font-weight:700;min-width:54px;text-align:right;white-space:nowrap}
+  .min small{font-size:11px;font-weight:500;color:var(--muted)}
+  .walk{font-size:12px;opacity:.75}
+  .card{border-bottom:1px solid var(--line);padding:6px 0 10px}
+  #sheet input,#sheet select{width:100%;font-size:16px;min-height:44px;margin:0 0 8px;padding:6px 10px;border:1px solid var(--line);border-radius:12px;background:var(--soft)}
+  body.night #sheet input,body.night #sheet select{color-scheme:dark}
+  #sheet-body>button:not(.row),#sheet-body>div:not(.fav)>button:not(.row){width:100%;min-height:44px;margin:0 0 8px;border-radius:12px;background:var(--soft)}
+  #sheet-body>button.primary{background:var(--strong);color:var(--on-strong);font-weight:600}
+  #sheet .fav{display:flex;gap:6px;align-items:center}
+  #sheet .fav .row{flex:1;width:auto}
+  #sheet .fav button.star{color:var(--muted);font-size:18px}
+  #sheet button.star{width:40px;height:40px;flex:none;font-size:22px;color:#f59e0b}
+  #sheet header h2{flex:1;display:flex;align-items:center;gap:8px}
+  #sheet-title .star{order:2;margin-left:auto}
+  #follow{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(30px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:8px;width:max-content;max-width:calc(100% - 24px);margin-bottom:10px;box-sizing:border-box;border-radius:20px;padding:8px 8px 8px 18px;z-index:5}
+  #follow-text{white-space:pre-line}
+  #follow button{width:40px;height:40px;flex:none;border-radius:50%;background:var(--soft)}
+  body.following #fabs{bottom:calc(140px + env(safe-area-inset-bottom))}
+  body.following #sheet{bottom:130px}
+  @media (max-width:600px){
+    #sheet{left:0;right:0;top:auto;bottom:0;width:auto;max-width:none;height:48%;border-radius:26px 26px 0 0;padding:8px 20px calc(30px + env(safe-area-inset-bottom))}
+    #grab{display:block;width:38px;height:4px;border-radius:2px;background:#8886;margin:0 auto 10px;flex:none}
+    body.sheet-open #fabs{display:none}
+    body.sheet-open #follow{bottom:calc(48% + 8px)}
+    body.following #sheet{bottom:0}
+  }
+  @media (max-height:500px){
+    #sheet{top:calc(70px + env(safe-area-inset-top));bottom:8px}
+    body.sheet-open #kinds{display:none}
+    #fabs{flex-direction:row;bottom:28px}
+    #panel{right:14px;bottom:82px;max-height:calc(100% - 100px)}
+  }
+  .maplibregl-ctrl-bottom-left .maplibregl-ctrl-group{display:none}
+  body.night .maplibregl-ctrl-attrib{background:#111827cc;color:#9ca3af}
+  body.night .maplibregl-ctrl-attrib a{color:#d1d5db}
 </style>
 </head>
 <body>
 <div id="map"></div>
-<div id="panel" class="closed">
-  <header><h1>Busblick 3D</h1>
-    <button id="toggle" aria-label="Menü" aria-expanded="false">☰</button></header>
-  <div id="controls">
+<div id="top">
+  <div id="searchbar" class="glass"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="search" type="search" placeholder="Haltestelle oder Adresse" aria-label="Haltestelle oder Adresse suchen" autocomplete="off">
+    <button id="route" aria-label="Route planen" title="Route planen"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="5" r="2.5"/><path d="M8.5 19H15a3.5 3.5 0 000-7H9a3.5 3.5 0 010-7h6.500"/></svg></button></div>
+  <div id="hits" class="glass" hidden></div>
+  <div id="kinds">
+    <label class="glass" style="--dot:#8a2a8f"><input type="checkbox" id="k-bus" checked><i></i>Bus</label>
+    <label class="glass" style="--dot:#d5243a"><input type="checkbox" id="k-tram" checked><i></i>Tram</label>
+    <label class="glass" style="--dot:#1f5fbf"><input type="checkbox" id="k-ubahn" checked><i></i>U-Bahn</label>
+    <label class="glass" style="--dot:#178a4c"><input type="checkbox" id="k-sbahn" checked><i></i>S-Bahn</label>
+    <label class="glass" style="--dot:#6b7280"><input type="checkbox" id="k-train" checked><i></i>Zug</label>
+  </div>
+  <div id="toast" class="glass">Karte wird geladen …</div>
+</div>
+<div id="fabs">
+  <button id="compass" class="glass" aria-label="Nach Norden ausrichten" title="Nach Norden ausrichten" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path id="needle" d="M12 3l4 9H8z"/><path d="M12 21l-4-9h8z"/></svg></button>
+  <button id="favorites" class="glass" aria-label="Favoriten" title="Favoriten"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.700 1-5.800-4.3-4.1 5.9-.9z"/></svg></button>
+  <button id="toggle" class="glass" aria-label="Ansicht und Einstellungen" title="Ansicht" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></svg></button>
+  <button id="refresh" class="glass" aria-label="Daten auffrischen" title="Daten auffrischen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 10-2 6"/><path d="M20 4v7h-7"/></svg></button>
+  <button id="locate" class="glass" aria-label="Zu meinem Standort" title="Mein Standort"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
+</div>
+<div id="panel" class="glass closed">
+  <h1>Busblick 3D</h1>
   <select id="city" aria-label="Stadt">
     <option value="">Stadt wählen …</option>
     <option value="6.9583,50.9413">Köln</option>
@@ -92,28 +149,18 @@
     <option value="13.7373,51.0504">Dresden</option>
     <option value="9.7320,52.3759">Hannover</option>
   </select>
-  <button id="route" class="primary">Route planen</button>
-  <button id="favorites">★ Favoriten</button>
-  <button id="locate">Zu meinem Standort</button>
   <input type="text" id="line" placeholder="Linie filtern, z. B. 136" aria-label="Linie filtern">
-  <div id="kinds">
-    <label><input type="checkbox" id="k-bus" checked> Busse</label>
-    <label><input type="checkbox" id="k-tram" checked> Trams</label>
-    <label><input type="checkbox" id="k-ubahn" checked> U-Bahnen</label>
-    <label><input type="checkbox" id="k-sbahn" checked> S-Bahnen</label>
-    <label><input type="checkbox" id="k-train" checked> Züge</label>
-  </div>
   <label><input type="checkbox" id="glassy" checked> Gebäude durchsichtig</label>
   <select id="daytime" aria-label="Tageszeit">
     <option value="auto">Tageszeit: automatisch</option>
     <option value="day">Immer Tag</option>
     <option value="night">Immer Nacht</option>
   </select>
-  </div>
   <div id="status">Karte wird geladen …</div>
 </div>
-<div id="follow" hidden><span id="follow-text"></span><button id="follow-stop" aria-label="Verfolgen beenden">✕</button></div>
-<div id="sheet" hidden>
+<div id="follow" class="glass" hidden><span id="follow-text"></span><button id="follow-stop" aria-label="Verfolgen beenden">✕</button></div>
+<div id="sheet" class="glass" hidden>
+  <div id="grab"></div>
   <header><h2 id="sheet-title"></h2><button id="sheet-close" aria-label="Schließen">✕</button></header>
   <div id="sheet-body"></div>
 </div>
@@ -133,7 +180,11 @@ const FALLBACK = { BUS: "#8e1f7e", COACH: "#8e1f7e", TRAM: "#c4262e", SUBWAY: "#
 const minZoom = () => lineFocus || $("k-train").checked || $("k-sbahn").checked ? 9 : MIN_ZOOM;
 const spread = () => Math.max(1, Math.pow(2, MIN_ZOOM - map.getZoom()));
 const $ = id => document.getElementById(id);
-const status = t => { $("status").textContent = t; };
+const status = t => {
+  $("status").textContent = t;
+  $("toast").textContent = t;
+  $("toast").hidden = t.includes(" Stand ");
+};
 
 if (!window.maplibregl || !window.THREE) status("Die Kartenbibliothek konnte nicht geladen werden. Bist du online?");
 
@@ -160,15 +211,14 @@ for (const id of settings) {
   if (value !== null) input[box ? "checked" : "value"] = value;
   input.addEventListener("change", () => store.set(id, box ? input.checked : input.value));
 }
-map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "top-right");
 // Blauer Punkt mit Genauigkeitskreis, der sich beim Gehen mitbewegt
 const locator = new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true },
   trackUserLocation: true, showUserHeading: true, showAccuracyCircle: true, fitBoundsOptions: { maxZoom: 17 } });
-map.addControl(locator, "top-right");
+map.addControl(locator, "bottom-left");   // nur für den Standortpunkt, Knopf ist ausgeblendet
 locator.on("error", () => status("Standort nicht verfügbar. Prüfe die Freigabe im Browser."));
 locator.on("trackuserlocationstart", () => stopFollow());
 map.addControl(new maplibregl.AttributionControl({ compact: matchMedia("(max-width:600px)").matches, customAttribution:
-  'Fahrten: <a href="https://transitous.org/sources/" target="_blank" rel="noopener">Transitous und Datenquellen</a>' }));
+  'Fahrten: <a href="https://transitous.org/sources/" target="_blank" rel="noopener">Transitous und Datenquellen</a>' }), "bottom-left");
 
 let vehicles = new Map();   // tripId -> Liste der Abschnitte
 let shown = new Map();      // tripId -> aktuell gezeichneter Zustand
@@ -296,7 +346,8 @@ function applyNight() {
   const n = Math.round(nightFactor() * 50) / 50;
   if (n === lastNight) return n;
   lastNight = n;
-  map.setPaintProperty("night", "background-opacity", 0.8 * n);
+  map.setPaintProperty("night", "background-opacity", 0.9 * n);
+  document.querySelector('meta[name="theme-color"]').content = n > 0.5 ? "#0e1420" : "#ffffff";
   document.body.classList.toggle("night", n > 0.5);
   map.setPaintProperty("veh-label", "text-color", n > 0.5 ? "#fff" : "#16202a");
   map.setPaintProperty("veh-label", "text-halo-color", n > 0.5 ? "#000" : "#fff");
@@ -796,13 +847,22 @@ function applyDusk() {
   gfx.hemi.color.set("#ffffff").lerp(new THREE.Color("#ffd2a8"), gold).lerp(new THREE.Color("#8ea6d8"), n);
   gfx.hemi.intensity = 0.75 - 0.2 * n;
   shared.beam.opacity = n;
-  if (map.getLayer("street-glow")) map.setPaintProperty("street-glow", "line-opacity", 0.45 * n);
+  if (map.getLayer("street-glow")) {
+    map.setPaintProperty("street-night", "line-opacity", n);
+    map.setPaintProperty("street-glow", "line-opacity", 0.3 * n);
+  }
 }
 function addEnvironment() {
   map.addLayer({ id: "dusk", type: "background", paint: { "background-color": "#ff8a3d", "background-opacity": 0 } });
-  map.addLayer({ id: "night", type: "background", paint: { "background-color": "#050d22", "background-opacity": 0 } });
+  map.addLayer({ id: "night", type: "background", paint: { "background-color": "#040a16", "background-opacity": 0 } });
   // Hauptstraßen leuchten nachts
   const road = map.getStyle().layers.find(l => l.type === "line" && l["source-layer"] === "transportation");
+  // Alle Straßen nachts im Blaugrau des Entwurfs, damit das Netz erkennbar bleibt
+  if (road) map.addLayer({ id: "street-night", type: "line", source: road.source, "source-layer": "transportation",
+    filter: ["match", ["get", "class"], ["motorway", "trunk", "primary", "secondary", "tertiary", "minor", "service"], true, false],
+    layout: { "line-cap": "round", "line-join": "round" },
+    paint: { "line-color": "#263247", "line-opacity": 0,
+             "line-width": ["interpolate", ["linear"], ["zoom"], 11, 1, 14, 2.5, 17, 9] } });
   if (road) map.addLayer({ id: "street-glow", type: "line", source: road.source, "source-layer": "transportation",
     filter: ["match", ["get", "class"], ["motorway", "trunk", "primary", "secondary", "tertiary"], true, false],
     layout: { "line-cap": "round", "line-join": "round" },
@@ -900,7 +960,9 @@ function openSheet(title) {
   $("sheet-title").replaceChildren(title);
   $("sheet-body").replaceChildren(el("p", "Wird geladen …"));
   $("sheet").hidden = false;
+  document.body.classList.add("sheet-open");
   $("panel").classList.add("closed");
+  $("hits").hidden = true;
   return () => seq === sheetSeq;
 }
 function closeSheet() {
@@ -909,6 +971,7 @@ function closeSheet() {
   load();
   sheetSeq++;
   $("sheet").hidden = true;
+  document.body.classList.remove("sheet-open");
   drawPath([], []);
 }
 const failed = e => $("sheet-body").replaceChildren(el("p", "Abruf fehlgeschlagen (" + e.message + "). Bitte erneut versuchen."));
@@ -930,8 +993,8 @@ function drawPath(legs, stops, fit) {
   if (fit && !bounds.isEmpty()) {
     const small = matchMedia("(max-width:600px)").matches;
     map.fitBounds(bounds, { maxZoom: 16, pitch: 30, duration: 700,
-      padding: small ? { top: 90, left: 30, right: 60, bottom: innerHeight * 0.5 }
-                     : { top: 60, left: 320, right: 420, bottom: 60 } });
+      padding: small ? { top: 140, left: 30, right: 30, bottom: innerHeight * 0.5 }
+                     : { top: 130, left: 430, right: 80, bottom: 60 } });
   }
 }
 
@@ -964,6 +1027,14 @@ async function showTrip(tripId, name, mode, keepView) {
   } catch (e) { if (current()) failed(e); }
 }
 
+// Minuten bis zur Abfahrt, ab einer Stunde die Uhrzeit
+function countdown(node) {
+  const m = Math.max(0, Math.round((Date.parse(node.dataset.when) - Date.now()) / 60000));
+  node.replaceChildren(m < 60 ? String(m) : clock(node.dataset.when));
+  if (m < 60) node.append(el("small", " min"));
+}
+setInterval(() => document.querySelectorAll("#sheet .min").forEach(countdown), 10000);
+
 // Nächste Abfahrten einer Haltestelle
 async function showStop(stopId, name) {
   const current = openSheet(name);
@@ -979,10 +1050,12 @@ async function showStop(stopId, name) {
       if (!when) continue;
       const row = el("button", undefined, "row");
       const gone = s.cancelled || s.tripCancelled;
-      const info = el("span");
-      info.append(badge(s), " " + (s.headsign || s.tripTo?.name || "") +
-        (s.place.track ? " · Gleis/Steig " + s.place.track : "") + (gone ? " · fällt aus" : ""));
-      row.append(el("b", clock(when) + delayText(when, s.place.scheduledDeparture)), info);
+      const info = el("span", s.headsign || s.tripTo?.name || "", "dest");
+      info.append(el("small", clock(when) + (s.place.track ? " · Gleis/Steig " + s.place.track : "") + (gone ? " · fällt aus" : "")));
+      const min = el("span", undefined, "min");
+      min.dataset.when = when;
+      countdown(min);
+      row.append(badge(s), info, el("span", delayText(when, s.place.scheduledDeparture).trim(), "late"), min);
       row.onclick = () => showTrip(s.tripId, s.displayName || "?", s.mode);
       list.append(row);
     }
@@ -1010,6 +1083,50 @@ async function loadStops() {
       properties: { id: s.parentId || s.stopId, name: s.name } })) });
   } catch (e) { /* beim nächsten Verschieben neuer Versuch */ }
 }
+
+// ---------- Suche oben ----------
+let searchTimer, searchSeq = 0, marker;
+function pickPlace(m, full) {
+  $("hits").hidden = true;
+  $("search").value = full;
+  $("search").blur();
+  stopFollow();
+  marker?.remove();
+  map.jumpTo({ center: [m.lon, m.lat], zoom: 17 });
+  if (m.type === "STOP") return showStop(m.id, m.name);
+  marker = new maplibregl.Marker({ color: "#111827" }).setLngLat([m.lon, m.lat]).addTo(map);
+  openSheet(full);
+  drawPath([], []);
+  const go = el("button", "Route hierhin", "primary");
+  go.onclick = () => { places.to = { label: full, value: m.lat + "," + m.lon }; showPlanner(); };
+  $("sheet-body").replaceChildren(go);
+}
+$("search").oninput = () => {
+  clearTimeout(searchTimer);
+  const text = $("search").value.trim(), mine = ++searchSeq;
+  if (text.length < 3) { marker?.remove(); $("hits").hidden = true; return; }
+  searchTimer = setTimeout(async () => {
+    try {
+      const c = map.getCenter();
+      const data = await api("v1/geocode", { text, language: "de", place: c.lat + "," + c.lng });
+      if (mine !== searchSeq) return;
+      $("hits").replaceChildren(...data.slice(0, 6).map(m => {
+        const town = (m.areas?.find(a => a.default) || m.areas?.find(a => a.adminLevel === 8))?.name;
+        const street = m.type === "ADDRESS" && m.street ? m.street + " " + (m.houseNumber || "") : m.name;
+        const full = [street.trim(), town].filter(Boolean).join(", ");
+        const row = el("button", full + (m.type === "STOP" ? " (Haltestelle)" : ""));
+        row.onclick = () => pickPlace(m, full);
+        return row;
+      }));
+      if (!data.length) $("hits").replaceChildren(el("p", "Nichts gefunden."));
+    } catch (e) { $("hits").replaceChildren(el("p", "Suche nicht erreichbar.")); }
+    $("hits").hidden = false;
+  }, 450);
+};
+map.on("click", () => { $("hits").hidden = true; $("panel").classList.add("closed"); $("search").blur(); });
+map.on("rotate", () => { $("compass").hidden = Math.abs(map.getBearing()) < 1; $("compass").firstElementChild.style.transform = "rotate(" + -map.getBearing() + "deg)"; });
+map.once("load", () => map.fire("rotate"));
+$("compass").onclick = () => map.easeTo({ bearing: 0 });
 
 // ---------- Routenplaner ----------
 function placeField(key, label) {
@@ -1115,6 +1232,7 @@ let holdUntil = 0, pointerDown = false;
 function startFollow(id) {
   follow = { id, seen: Date.now(), first: true };
   $("follow").hidden = false;
+  document.body.classList.add("following");
   $("panel").classList.add("closed");
   draw();
 }
@@ -1122,6 +1240,7 @@ function stopFollow() {
   if (!follow) return;
   follow = null;
   $("follow").hidden = true;
+  document.body.classList.remove("following");
   map.stop();
 }
 function delayAge(id, seg) {
@@ -1269,17 +1388,6 @@ function refreshData(button) {
   load(); loadStops();
   if (!$("sheet").hidden && sheetRefresh) sheetRefresh();
 }
-const refreshControl = {
-  onAdd() {
-    const box = el("div", undefined, "maplibregl-ctrl maplibregl-ctrl-group"), b = el("button", "↻", "refresh");
-    b.type = "button"; b.title = "Daten auffrischen"; b.setAttribute("aria-label", b.title);
-    b.onclick = () => refreshData(b);
-    box.append(b);
-    return box;
-  },
-  onRemove() {}
-};
-
 // ---------- Kartenebenen ----------
 function initExtras() {
   map.addSource("path", { type: "geojson", data: EMPTY });
@@ -1338,7 +1446,7 @@ function initExtras() {
   $("sheet-close").onclick = closeSheet;
   $("route").onclick = () => showPlanner();
   $("favorites").onclick = showFavorites;
-  map.addControl(refreshControl, "top-right");
+  $("refresh").onclick = () => refreshData($("refresh"));
   initFollow();
   loadStops();
 }
