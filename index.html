@@ -179,6 +179,16 @@
   .tl-walk>span:last-child{padding:8px 0}
   .tl-change{margin:8px 0 8px 72px;padding:6px 10px;border:1px dashed var(--muted);border-radius:10px;font-size:13px;font-weight:600}
   .tl-change.tight{border-color:#f59e0b;background:#f59e0b22}
+  #ride{position:absolute;right:12px;top:12px;z-index:6;display:flex;flex-wrap:wrap;gap:8px;align-items:center;max-width:380px;box-sizing:border-box;padding:10px 12px 10px 16px;border-radius:18px}
+  #note{position:absolute;right:12px;top:12px;z-index:7;max-width:380px;padding:10px 16px;border-radius:16px;font-size:13px;font-weight:600}
+  @media (max-width:600px){#note{left:12px;top:calc(var(--top, 170px) + 4px);max-width:none}}
+  #ride-text{flex:1 1 150px;white-space:pre-line;font-size:13px;font-weight:600}
+  #ride button{min-height:40px;padding:0 14px;border-radius:12px;background:var(--soft)}
+  #ride-off{background:var(--strong)!important;color:var(--on-strong)}
+  #ride.ask{border:2px solid #f59e0b}
+  #sheet button.board-btn{align-self:stretch;min-height:44px;margin:4px 0;padding:0 12px;border-radius:12px;border:2px solid var(--strong);font-weight:700}
+  #sheet-body>button.board-btn{width:100%}
+  @media (max-width:600px){#ride{left:12px;right:12px;top:calc(var(--top, 170px) + 4px);max-width:none}}
 </style>
 </head>
 <body>
@@ -231,6 +241,8 @@
   <div id="status">Karte wird geladen …</div>
 </div>
 <div id="follow" class="glass" hidden><span id="follow-text"></span><button id="follow-stop" aria-label="Verfolgen beenden">✕</button></div>
+<div id="ride" class="glass" hidden role="status"><span id="ride-text"></span><button id="ride-stay" hidden>Nein, fahre mit</button><button id="ride-off">Ausgestiegen</button></div>
+<div id="note" class="glass" hidden role="status"></div>
 <div id="sheet" class="glass" hidden>
   <div id="grab" role="button" tabindex="0" aria-label="Fenster verkleinern oder vergrößern"></div>
   <header><h2 id="sheet-title"></h2><button id="sheet-close" aria-label="Schließen">✕</button></header>
@@ -818,9 +830,10 @@ function draw() {
   let live = 0;
   const entries = new Map(zoom >= minZoom() ? vehicles : []);
   if (pinned) entries.set(pinned.id, pinned.segs);
+  if (ride) entries.set(ride.id, ride.segs);
   entries.forEach((list, id) => {
-    const chosen = pinned?.id === id;
-    const seg = chosen ? pinSegment() : list.find(s => s.t1 >= now);
+    const own = ride?.id === id, chosen = own || pinned?.id === id;
+    const seg = own ? rideSegment(now) : chosen ? pinSegment() : list.find(s => s.t1 >= now);
     if (!seg || (!chosen && seg.t0 - now > 60000)) return;
     const bus = BUS.has(seg.mode), kind = KIND[seg.mode];
     if (!kind || (!chosen && !lineFocus && !$("k-" + kind).checked)) return;
@@ -854,15 +867,15 @@ function step(force) {
   let moved = 0;
   for (const [id, a] of active) {
     const { seg, f, kind, bus } = a;
-    const dist = smoothDistance(id, seg, seg.len * progress(seg, now), now);
+    const dist = smoothDistance(id, seg, seg.len * progress(seg, ride?.id === id ? now - ride.offset : now), now);
     const head = along(seg.path, dist), pos = head.pos, old = shown.get(id);
     const prev = old?.drawn || pos;
     moved = Math.max(moved, meters(prev, pos) / mpp);
     const entry = { seg, name: a.name, pos, drawn: force ? pos : prev, cars: [] };
     shown.set(id, entry);
     motion.get(id).pos = pos;
-    const chosen = pinned?.id === id;
-    if (chosen) pinned.marker.setLngLat(pos);
+    if (pinned?.id === id) pinned.marker.setLngLat(pos);
+    const chosen = pinned?.id === id || ride?.id === id;
     if (!chosen && !view.contains(pos)) continue;
     const type = kind === "ubahn" ? "ubahn" : kind === "sbahn" ? "sbahn"
       : kind === "train" ? (FAR.has(seg.mode) ? "fern" : "regio") : null;
@@ -1235,6 +1248,197 @@ setInterval(async () => {
   } catch (e) { /* beim nächsten Mal erneut */ }
 }, 30000);
 
+// ---------- Mitfahren: das eigene GPS korrigiert das Fahrzeug, nur auf diesem Gerät ----------
+// Es wird nichts gesendet oder gespeichert.
+let ride = null;
+let noteTimer;
+function toast(text) {
+  $("note").textContent = text;
+  $("note").hidden = false;
+  clearTimeout(noteTimer);
+  noteTimer = setTimeout(() => $("note").hidden = true, 7000);
+}
+
+// Nächster Punkt der Linie: Abstand dazu und Meter ab Anfang
+function project(path, p) {
+  const k = 111320 * Math.cos(p[1] * Math.PI / 180);
+  let best = { gap: Infinity, dist: 0 }, done = 0;
+  for (let i = 1; i < path.length; i++) {
+    const a = path[i - 1], b = path[i];
+    const bx = (b[0] - a[0]) * k, by = (b[1] - a[1]) * 110540, px = (p[0] - a[0]) * k, py = (p[1] - a[1]) * 110540;
+    const len2 = bx * bx + by * by, f = len2 ? Math.max(0, Math.min(1, (px * bx + py * by) / len2)) : 0;
+    const gap = Math.hypot(px - f * bx, py - f * by), len = Math.sqrt(len2);
+    if (gap < best.gap) best = { gap, dist: done + f * len };
+    done += len;
+  }
+  return best;
+}
+// Zu welcher Zeit wäre das Fahrzeug nach Plan an dieser Stelle gewesen?
+function timeAt(seg, fraction) {
+  let lo = seg.t0, hi = seg.t1;
+  for (let i = 0; i < 24; i++) {
+    const mid = (lo + hi) / 2;
+    if (progress(seg, mid) < fraction) lo = mid; else hi = mid;
+  }
+  return fraction <= 0 ? seg.t0 : (lo + hi) / 2;
+}
+const rideSegment = now => ride.segs.find(s => s.t1 >= now - ride.offset) || ride.segs[ride.segs.length - 1];
+
+function rideText(text, ask) {
+  $("ride-text").textContent = text;
+  $("ride-stay").hidden = !ask;
+  $("ride-off").textContent = ask ? "Ja, ausgestiegen" : "Ausgestiegen";
+  $("ride").classList.toggle("ask", !!ask);
+}
+async function keepAwake() {
+  // Ohne Bildschirm liefert der Browser keinen Standort
+  try { if (ride && !document.hidden) ride.lock = await navigator.wakeLock?.request("screen"); } catch (e) { /* nicht unterstützt */ }
+}
+function endRide(message) {
+  if (!ride) return;
+  $("note").hidden = true;
+  if (ride.watch !== undefined) navigator.geolocation.clearWatch(ride.watch);
+  ride.lock?.release().catch(() => {});
+  clearInterval(ride.timer);
+  const id = ride.id;
+  ride = null;
+  $("ride").hidden = true;
+  document.body.classList.remove("riding");
+  if (follow?.id === id && pinned?.id !== id) stopFollow();
+  draw();
+  if (message) toast(message);
+}
+
+async function startRide(tripId, name, mode, to) {
+  if (!navigator.geolocation) return toast("Dieser Browser kann keinen Standort liefern.");
+  endRide();
+  try {
+    const trip = await api("v6/trip", { tripId });
+    const segs = tripSegments(trip.legs.filter(l => l.mode !== "WALK"), tripId, name);
+    if (!segs.length) throw new Error("keine Strecke");
+    const now = Date.now();
+    if (segs[0].t0 - now > 10 * 60000) return toast("Diese Fahrt beginnt erst um " + clock(segs[0].departure) + ".");
+    if (now - segs[segs.length - 1].t1 > 30 * 60000) return toast("Diese Fahrt ist schon beendet.");
+    // Ziel: die gewählte Ausstiegshaltestelle, sonst die Endstation
+    const last = segs[segs.length - 1];
+    let end = segs.length - 1;
+    if (to) end = segs.reduce((best, s, i) => meters([s.to.lon, s.to.lat], [to.lon, to.lat]) <
+                                              meters([segs[best].to.lon, segs[best].to.lat], [to.lon, to.lat]) ? i : best, 0);
+    ride = { id: tripId, name, mode, segs, end, offset: 0, index: -1, start: now, good: now, last: null,
+             off: null, atGoal: null, walk: null, asked: null, snooze: 0, terminus: end === segs.length - 1 && !last.cancelled };
+    noteDelays(new Map([[tripId, [segs.find(x => x.t1 >= now) || last]]]), new Date());
+    $("ride").hidden = false;
+    $("note").hidden = true;
+    document.body.classList.add("riding");
+    rideText("Linie " + name + " · suche deinen Standort …");
+    closeSheet();
+    ride.watch = navigator.geolocation.watchPosition(
+      p => rideFix([p.coords.longitude, p.coords.latitude], p.coords.accuracy, Date.now()),
+      e => { if (e.code === 1) endRide("Ohne Standortfreigabe geht Mitfahren nicht."); },
+      { enableHighAccuracy: true, maximumAge: 2000 });
+    ride.timer = setInterval(rideTick, 5000);
+    keepAwake();
+    draw();
+    startFollow(tripId);
+  } catch (e) { toast("Mitfahren nicht möglich (" + e.message + ")."); }
+}
+
+// Jede Standortmeldung: Fahrzeug nachführen und prüfen, ob noch mitgefahren wird
+function rideFix(pos, accuracy, now) {
+  if (!ride || accuracy > 80) return; // ungenau, z. B. im Tunnel
+  const speed = ride.last ? meters(ride.last.pos, pos) / Math.max(1, (now - ride.last.time) / 1000) : null;
+  ride.last = { pos, time: now };
+  ride.good = now;
+  // Abschnitt suchen: nach dem ersten Treffer nur noch in der Nähe und vorwärts
+  const from = ride.index < 0 ? 0 : Math.max(0, ride.index - 1);
+  const to = ride.index < 0 ? ride.segs.length : Math.min(ride.segs.length, ride.index + 4);
+  let hit = null;
+  for (let i = from; i < to; i++) {
+    const s = ride.segs[i], h = project(s.path, pos);
+    // Bei Schleifen entscheidet die Nähe zur Fahrplanzeit
+    const late = ride.index < 0 ? Math.abs(now - (s.t0 + s.t1) / 2) / 60000 : 0;
+    const score = h.gap + Math.min(50, late);
+    if (!hit || score < hit.score) hit = { ...h, i, score };
+  }
+  const goal = ride.segs[ride.end].to, toGoal = meters(pos, [goal.lon, goal.lat]);
+  const onRoute = hit.gap <= Math.max(60, accuracy * 1.5);
+
+  // 1. Ziel erreicht und dann langsam oder abseits der Strecke
+  if (toGoal < 100 && hit.i >= ride.end) ride.atGoal ??= now;
+  if (ride.atGoal) {
+    if (!onRoute || (toGoal < 100 && speed !== null && speed < 2.5 && now - ride.atGoal > 45000))
+      return endRide("Ziel " + goal.name + " erreicht. Mitfahren beendet.");
+    if (hit.i > ride.end && toGoal > 300) { ride.end = ride.segs.length - 1; ride.atGoal = null; toast("Du fährst weiter. Ich verfolge die Fahrt bis zur Endstation."); }
+  }
+  // 2. Abseits der Strecke
+  if (!onRoute) {
+    ride.off ??= now;
+    const gone = now - ride.off;
+    if (hit.gap > 200 && gone > 30000) return endRide("Du bist nicht mehr auf der Strecke. Mitfahren beendet.");
+    if (gone > 20000) askExit(now, "Du bist abseits der Strecke. Ausgestiegen?");
+    if (ride.index < 0 && now - ride.start > 90000) return endRide("Dein Standort passt nicht zu dieser Fahrt.");
+    return;
+  }
+  ride.off = null;
+  // 3. Kurz hinter einem Halt nur noch Schritttempo
+  const near = ride.segs.flatMap(s => [s.from, s.to]).reduce((m, st) => Math.min(m, meters(pos, [st.lon, st.lat])), Infinity);
+  if (near < 60) ride.stopSeen = now;
+  if (speed !== null && speed > 0.4 && speed < 2.2 && near > 60 && ride.stopSeen && now - ride.stopSeen < 240000) ride.walk ??= now;
+  else if (speed !== null && speed >= 3) { ride.walk = null; ride.asked = null; }
+  if (ride.walk && now - ride.walk > 90000) askExit(now, "Du bewegst dich im Schritttempo. Ausgestiegen?");
+
+  // Fahrzeug auf die gemessene Stelle setzen
+  ride.index = hit.i;
+  const seg = ride.segs[hit.i];
+  if (seg.len === undefined) seg.len = pathLength(seg.path);
+  ride.offset = now - timeAt(seg, seg.len ? Math.min(1, hit.dist / seg.len) : 0);
+  if (!ride.asked) rideText("Linie " + ride.name + " · dein GPS live\nZiel: " + ride.segs[ride.end].to.name);
+  draw();
+}
+function askExit(now, text) {
+  if (now < ride.snooze) return;
+  ride.asked ??= now;
+  rideText(text, true);
+  // Ohne Antwort und weiter abseits: beenden
+  if (now - ride.asked > 60000 && ride.off) endRide("Mitfahren beendet.");
+}
+function rideTick() {
+  if (!ride) return;
+  const now = Date.now(), end = ride.segs[ride.segs.length - 1];
+  if (now - ride.good > 10 * 60000) return endRide("Seit 10 Minuten kein Standort. Mitfahren beendet.");
+  if (now - end.t1 - Math.max(0, ride.offset) > 5 * 60000) return endRide("Die Fahrt ist zu Ende.");
+  if (now - ride.good > 20000 && !ride.asked)
+    rideText("Linie " + ride.name + " · kein GPS (Tunnel?)\nPosition wird weitergeschätzt");
+}
+// Neue Verspätungsdaten übernehmen, ohne die gemessene Korrektur doppelt zu zählen
+setInterval(async () => {
+  const r = ride;
+  if (!r || document.hidden) return;
+  try {
+    const trip = await api("v6/trip", { tripId: r.id });
+    const segs = tripSegments(trip.legs.filter(l => l.mode !== "WALK"), r.id, r.name);
+    if (ride !== r || segs.length !== r.segs.length) return;
+    const i = Math.max(0, r.index);
+    if (r.index >= 0) r.offset -= segs[i].t0 - r.segs[i].t0;
+    r.segs = segs;
+    noteDelays(new Map([[r.id, [rideSegment(Date.now())]]]), new Date());
+  } catch (e) { /* beim nächsten Mal erneut */ }
+}, 30000);
+document.addEventListener("visibilitychange", keepAwake);
+$("ride-off").onclick = () => endRide("Mitfahren beendet.");
+$("ride-stay").onclick = () => {
+  if (!ride) return;
+  ride.snooze = Date.now() + 180000;
+  ride.asked = ride.walk = ride.off = null;
+  rideText("Linie " + ride.name + " · du fährst weiter mit");
+};
+function boardButton(tripId, name, mode, to) {
+  const b = el("button", "Ich bin eingestiegen", "board-btn");
+  b.type = "button";
+  b.onclick = () => startRide(tripId, name, mode, to);
+  return b;
+}
+
 // Linienverlauf eines Fahrzeugs oder einer Abfahrt
 async function showTrip(tripId, name, mode, keepView) {
   const current = openSheet("Linie " + name);
@@ -1268,7 +1472,7 @@ async function showTrip(tripId, name, mode, keepView) {
       row.onclick = () => map.easeTo({ center: [s.lon, s.lat], zoom: 16.5 });
       list.append(row);
     }
-    $("sheet-body").replaceChildren(head, ...(segs ? [toIt] : []), el("p", state + " Sonst sind nur Fahrzeuge dieser Linie zu sehen."), list);
+    $("sheet-body").replaceChildren(head, ...(segs ? [toIt, boardButton(tripId, name, mode)] : []), el("p", state + " Sonst sind nur Fahrzeuge dieser Linie zu sehen."), list);
   } catch (e) { if (current()) failed(e); }
 }
 
@@ -1606,6 +1810,8 @@ function timeline(it, names) {
     const stops = l.intermediateStops || [];
     const summary = (MODE_NAMES[l.mode] || "Linie") + " · " + minutes(l.startTime, l.endTime) + " Min.";
     info.append(line);
+    if (l.tripId && !l.cancelled && Date.parse(l.startTime) - Date.now() < 10 * 60000 && Date.parse(l.endTime) > Date.now() - 30 * 60000)
+      info.append(boardButton(l.tripId, l.displayName || "?", l.mode, l.to));
     if (l.cancelled) info.append(el("strong", "Fahrt fällt aus", "cancel"));
     if (stops.length) {
       const more = el("details");
@@ -1709,7 +1915,7 @@ function followInfo() {
   follow.seen = now;
   const d = delayText(v.seg.arrival, v.seg.realTime ? v.seg.scheduledArrival : null);
   $("follow-text").textContent = "Linie " + v.name + " · nächster Halt " + v.seg.to.name + ", " +
-    clock(v.seg.arrival) + (d ? " (" + d.trim() + " Min.)" : "") + (v.seg.realTime ? " · Position geschätzt" : " · Position geschätzt, nur Fahrplan") +
+    clock(v.seg.arrival) + (d ? " (" + d.trim() + " Min.)" : "") + (ride?.id === follow.id && ride.index >= 0 ? " · dein GPS" : v.seg.realTime ? " · Position geschätzt" : " · Position geschätzt, nur Fahrplan") +
     "\n" + delayAge(follow.id, v.seg);
 }
 function followCamera() {
