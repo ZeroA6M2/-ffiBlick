@@ -134,6 +134,7 @@
   #sheet .cats button{border-radius:18px;padding:8px 13px;background:var(--soft);min-height:38px}
   #sheet .cats button[aria-pressed=true]{background:var(--strong);color:var(--on-strong)}
   #sheet textarea{width:100%;box-sizing:border-box;min-height:70px;margin:0 0 8px;padding:8px 10px;font:inherit;font-size:16px;color:inherit;border:1px solid var(--line);border-radius:12px;background:var(--soft)}
+  #sheet button.more{width:100%;min-height:44px;margin:10px 0 4px;border-radius:12px;background:var(--soft)}
 </style>
 </head>
 <body>
@@ -1385,10 +1386,12 @@ function showPlanner() {
       return keep.textContent = "Speichern in diesem Browser nicht möglich";
     keep.textContent = "★ Gespeichert";
   };
-  let run = 0;
-  go.onclick = async () => {
-    sheetRefresh = () => go.click();
+  let run = 0, loaded = 1;
+  // "pages" hält beim Auffrischen die Zahl der nachgeladenen Seiten
+  const search = async pages => {
+    sheetRefresh = () => search(loaded);
     const mine = ++run, seq = sheetSeq, current = () => seq === sheetSeq && mine === run;
+    loaded = 1;
     out.replaceChildren(el("p", "Suche läuft …"));
     try {
       const ok = await resolvePlace("from") && await resolvePlace("to");
@@ -1396,17 +1399,53 @@ function showPlanner() {
       if (!ok) return missing();
       const q = { fromPlace: places.from.value, toPlace: places.to.value, arriveBy: arrive.value };
       if (time.value) q.time = new Date(time.value).toISOString();
+      const list = el("div"), more = el("button", "Spätere Verbindungen laden", "more"), note = el("p");
+      more.type = "button";
+      const seen = new Set();
+      let cursor = null, last = 0;
+      const add = data => {
+        let added = 0;
+        for (const it of [...(data.direct || []), ...(data.itineraries || [])]) {
+          const key = it.startTime + "|" + it.endTime + "|" + it.legs.map(l => l.tripId || l.mode).join();
+          if (seen.has(key)) continue;
+          seen.add(key); added++;
+          if (it.legs.some(l => l.mode !== "WALK")) last = Math.max(last, Date.parse(it.startTime));
+          list.append(itinerary(it));
+        }
+        cursor = data.nextPageCursor || null;
+        return added;
+      };
+      const next = async () => {
+        more.disabled = true; more.textContent = "Wird geladen …"; note.textContent = "";
+        try {
+          const params = cursor ? { ...q, pageCursor: cursor }
+            : { ...q, arriveBy: "false", time: new Date((last || Date.now()) + 60000).toISOString() };
+          const data = await api("v6/plan", params);
+          if (!current()) return;
+          if (add(data)) loaded++;
+          else if (!cursor) { more.hidden = true; note.textContent = "Keine späteren Verbindungen gefunden."; }
+          else note.textContent = "In diesem Zeitraum nichts Neues. Bitte noch einmal laden.";
+        } catch (e) { if (current()) note.textContent = "Abruf fehlgeschlagen (" + e.message + "). Bitte erneut versuchen."; }
+        more.disabled = false; more.textContent = "Spätere Verbindungen laden";
+      };
+      more.onclick = next;
       const data = await api("v6/plan", q);
       if (!current()) return;
       drawPath([], []);
-      const all = [...(data.direct || []), ...(data.itineraries || [])];
-      out.replaceChildren(...(all.length ? all.map(itinerary) : [el("p", "Keine Verbindung gefunden.")]));
+      if (!add(data)) return out.replaceChildren(el("p", "Keine Verbindung gefunden."));
+      out.replaceChildren(list, more, note);
       // Auf kleinen Bildschirmen direkt zu den Verbindungen springen
       const body = $("sheet-body");
       if (body.scrollTop === 0 && matchMedia("(max-width:600px),(max-height:500px)").matches)
         body.scrollTop = go.getBoundingClientRect().top - body.getBoundingClientRect().top;
+      while (loaded < pages && current()) {
+        const before = loaded;
+        await next();
+        if (loaded === before) break;
+      }
     } catch (e) { if (current()) out.replaceChildren(el("p", "Abruf fehlgeschlagen (" + e.message + ").")); }
   };
+  go.onclick = () => search(1);
   const row = el("div", undefined, "swaprow");
   row.append(here, swap);
   $("sheet-body").replaceChildren(from, row, placeField("to", "Nach: Adresse oder Haltestelle", submit), arrive, time, go, keep, out);
