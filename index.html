@@ -93,7 +93,7 @@
   .card{border-bottom:1px solid var(--line);padding:6px 0 10px}
   #sheet input,#sheet select{width:100%;font-size:16px;min-height:44px;margin:0 0 8px;padding:6px 10px;border:1px solid var(--line);border-radius:12px;background:var(--soft)}
   body.night #sheet input,body.night #sheet select{color-scheme:dark}
-  #sheet-body>button:not(.row),#sheet-body>div:not(.fav):not(.swaprow):not(.cats)>button:not(.row){width:100%;min-height:44px;margin:0 0 8px;border-radius:12px;background:var(--soft)}
+  #sheet-body>button:not(.row),#sheet-body>div:not(.fav):not(.swaprow):not(.cats):not(.field)>button:not(.row){width:100%;min-height:44px;margin:0 0 8px;border-radius:12px;background:var(--soft)}
   #sheet-body>button.primary{background:var(--strong);color:var(--on-strong);font-weight:600}
   #sheet .fav{display:flex;gap:6px;align-items:center}
   #sheet .fav .row{flex:1;width:auto}
@@ -189,6 +189,15 @@
   #sheet button.board-btn{align-self:stretch;min-height:44px;margin:4px 0;padding:0 12px;border-radius:12px;border:2px solid var(--strong);font-weight:700}
   #sheet-body>button.board-btn{width:100%}
   @media (max-width:600px){#ride{left:12px;right:12px;top:calc(var(--top, 170px) + 4px);max-width:none}}
+  .field>input{padding-right:40px!important}
+  .field>button.clear{position:absolute;right:0;top:0;width:40px;height:42px;color:var(--muted);font-size:15px}
+  #sheet .field{position:relative}
+  #sheet .field>button.clear{height:44px}
+  .field>input:placeholder-shown+button.clear{display:none}
+  button.clear-all{display:none}
+  body.both-filled button.clear-all{display:block}
+  #routecard button.clear-all{width:100%;min-height:36px;color:var(--muted);font-size:13px}
+  #sheet .swaprow button.clear-all{padding:0 10px;font-size:13px}
 </style>
 </head>
 <body>
@@ -1567,7 +1576,11 @@ const texts = { from: "", to: "" };
 const clearHits = () => document.querySelectorAll(".hits").forEach(h => h.replaceChildren());
 function syncPlaces() {
   for (const input of document.querySelectorAll("input[data-place]")) input.value = texts[input.dataset.place];
+  markFilled();
+}
+function markFilled() {
   $("routecard").classList.toggle("filled", !!(texts.from || texts.to));
+  document.body.classList.toggle("both-filled", !!(texts.from && texts.to));
 }
 function setPlace(key, place) {
   places[key] = place; texts[key] = place?.label || "";
@@ -1604,8 +1617,20 @@ async function resolvePlace(key) {
   setPlace(key, { label: best.label, value: best.value });
   return true;
 }
+// Adressen mit einem Tipp löschen; alte Ergebnisse passen dann nicht mehr
+let resetResults = null;
+function clearPlaces(...keys) {
+  for (const key of keys) setPlace(key, null);
+  if (document.body.classList.contains("planning")) resetResults?.();
+}
+function clearAllButton() {
+  const b = el("button", "Beide löschen", "clear-all");
+  b.type = "button";
+  b.onclick = () => clearPlaces("from", "to");
+  return b;
+}
 function placeField(key, label, submit) {
-  const box = el("div"), input = el("input"), hits = el("div", undefined, "hits");
+  const box = el("div", undefined, "field"), input = el("input"), hits = el("div", undefined, "hits");
   input.type = "text"; input.placeholder = label; input.autocomplete = "off";
   input.dataset.place = key; input.setAttribute("aria-label", label);
   input.value = texts[key];
@@ -1621,7 +1646,7 @@ function placeField(key, label, submit) {
   input.onkeydown = e => { if (e.key === "Enter") { clearTimeout(timer); seq++; input.blur(); submit(); } };
   input.oninput = () => {
     places[key] = null; texts[key] = input.value; clearTimeout(timer);
-    $("routecard").classList.toggle("filled", !!(texts.from || texts.to));
+    markFilled();
     const text = input.value.trim(), mine = ++seq;
     hits.replaceChildren();
     if (text.length < 3) return;
@@ -1638,7 +1663,11 @@ function placeField(key, label, submit) {
       } catch (e) { hits.replaceChildren(el("p", "Adresssuche nicht erreichbar.")); }
     }, 450);
   };
-  box.append(input, hits);
+  const clear = el("button", "✕", "clear");
+  clear.type = "button";
+  clear.setAttribute("aria-label", key === "from" ? "Startadresse löschen" : "Zieladresse löschen");
+  clear.onclick = () => { clearTimeout(timer); seq++; clearPlaces(key); };
+  box.append(input, clear, hits);
   return box;
 }
 
@@ -1646,6 +1675,7 @@ const calculate = () => showPlanner().click();
 $("card-fields").append(placeField("from", "Von: Adresse oder Haltestelle", calculate),
                         placeField("to", "Nach: Adresse oder Haltestelle", calculate));
 $("calc").onclick = calculate;
+$("calc").after(clearAllButton());
 $("swap").onclick = swapPlaces;
 new ResizeObserver(() => {
   if (!document.querySelector("#top .hits:not(:empty)") && $("top").offsetHeight)
@@ -1743,8 +1773,14 @@ function showPlanner() {
     } catch (e) { if (current()) out.replaceChildren(el("p", "Abruf fehlgeschlagen (" + e.message + ").")); }
   };
   go.onclick = () => { openConnection = null; search(1); };
+  resetResults = () => {
+    run++; sheetRefresh = null; openConnection = null;
+    out.replaceChildren();
+    drawPath([], []);
+    keep.textContent = "☆ Strecke als Favorit speichern";
+  };
   const row = el("div", undefined, "swaprow");
-  row.append(here, swap);
+  row.append(here, swap, clearAllButton());
   $("sheet-body").replaceChildren(from, row, placeField("to", "Nach: Adresse oder Haltestelle", submit), arrive, time, go, keep, out);
   return go;
 }
