@@ -93,7 +93,7 @@
   .card{border-bottom:1px solid var(--line);padding:6px 0 10px}
   #sheet input,#sheet select{width:100%;font-size:16px;min-height:44px;margin:0 0 8px;padding:6px 10px;border:1px solid var(--line);border-radius:12px;background:var(--soft)}
   body.night #sheet input,body.night #sheet select{color-scheme:dark}
-  #sheet-body>button:not(.row),#sheet-body>div:not(.fav):not(.swaprow)>button:not(.row){width:100%;min-height:44px;margin:0 0 8px;border-radius:12px;background:var(--soft)}
+  #sheet-body>button:not(.row),#sheet-body>div:not(.fav):not(.swaprow):not(.cats)>button:not(.row){width:100%;min-height:44px;margin:0 0 8px;border-radius:12px;background:var(--soft)}
   #sheet-body>button.primary{background:var(--strong);color:var(--on-strong);font-weight:600}
   #sheet .fav{display:flex;gap:6px;align-items:center}
   #sheet .fav .row{flex:1;width:auto}
@@ -126,6 +126,14 @@
   body.night .maplibregl-ctrl-attrib a{color:#d1d5db}
   .pin{display:flex;align-items:center;gap:6px;padding:5px 11px;border-radius:16px;background:var(--dot);color:#fff;border:2px solid #fff;box-shadow:0 3px 12px #0005;font:700 13px Inter,system-ui,sans-serif;cursor:pointer;white-space:nowrap}
   .pin::after{content:"";position:absolute;left:50%;bottom:-9px;margin-left:-6px;border:6px solid transparent;border-top-color:#fff;border-bottom-width:0;border-top-width:8px}
+  #report{position:absolute;left:14px;bottom:calc(46px + env(safe-area-inset-bottom));width:46px;height:46px;border-radius:50%;display:flex;align-items:center;justify-content:center;z-index:4}
+  body.following #report{bottom:calc(140px + env(safe-area-inset-bottom))}
+  body.sheet-open #report{left:416px}
+  @media (max-width:600px){body.sheet-open #report{display:none}}
+  .cats{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 10px}
+  #sheet .cats button{border-radius:18px;padding:8px 13px;background:var(--soft);min-height:38px}
+  #sheet .cats button[aria-pressed=true]{background:var(--strong);color:var(--on-strong)}
+  #sheet textarea{width:100%;box-sizing:border-box;min-height:70px;margin:0 0 8px;padding:8px 10px;font:inherit;font-size:16px;color:inherit;border:1px solid var(--line);border-radius:12px;background:var(--soft)}
 </style>
 </head>
 <body>
@@ -152,6 +160,7 @@
   <button id="refresh" class="glass" aria-label="Daten auffrischen" title="Daten auffrischen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 10-2 6"/><path d="M20 4v7h-7"/></svg></button>
   <button id="locate" class="glass" aria-label="Zu meinem Standort" title="Mein Standort"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
 </div>
+<button id="report" class="glass" type="button" aria-label="Problem melden" title="Problem melden"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4M5 4h12l-2 4 2 4H5"/></svg></button>
 <div id="panel" class="glass closed">
   <h1>Busblick 3D</h1>
   <select id="city" aria-label="Stadt">
@@ -905,41 +914,39 @@ function addEnvironment() {
   map.addImage("windows", g.getImageData(0, 0, size, size));
 }
 
-// ---------- Sanfte Tagesfarben statt der kräftigen Grundkarte ----------
+// ---------- Tagesfarben "Schiefer": kühl, mit klaren Kanten ----------
 function softenMap() {
   const set = (id, key, value) => { try { map.setPaintProperty(id, key, value); } catch (e) { /* Ebene kennt das nicht */ } };
   for (const l of map.getStyle().layers) {
     const src = l["source-layer"] || "", id = l.id;
-    if (l.type === "background") set(id, "background-color", "#eeece7");
+    if (l.type === "background") set(id, "background-color", "#e3e7ec");
     else if (l.type === "raster") { set(id, "raster-opacity", 0.3); set(id, "raster-saturation", -0.6); }
     else if (l.type === "fill") {
       if (l.paint?.["fill-pattern"]) continue;
-      const color = src === "water" ? "#c4d7df"
-        : src === "park" ? "#dbe5d6"
-        : src === "landcover" ? (/wood|forest/.test(id) ? "#d3dfcd" : /sand/.test(id) ? "#eee9dc" : /ice/.test(id) ? "#eef2f3" : "#dde6d6")
-        : src === "landuse" ? (/pitch|track|cemetery/.test(id) ? "#d9e3d4" : /residential/.test(id) ? "#edebe7" : "#eae6e1")
-        : src === "building" ? "#e3dfd9"
-        : src === "transportation" || src === "aeroway" ? "#e9e6e1" : null;
+      const color = src === "water" ? "#9fc3dc"
+        : src === "park" ? "#bfdcc0"
+        : src === "landcover" ? (/wood|forest/.test(id) ? "#b2d2b7" : /sand/.test(id) ? "#e4e0d2" : /ice/.test(id) ? "#eef3f6" : "#c6dec5")
+        : src === "landuse" ? (/pitch|track|cemetery/.test(id) ? "#c2dbc3" : /residential/.test(id) ? "#dee2e8" : "#d6dbe3")
+        : src === "building" ? "#c9d0d9"
+        : src === "transportation" || src === "aeroway" ? "#d8dde4" : null;
       if (!color) continue;
       set(id, "fill-color", color);
-      if (src === "building") set(id, "fill-outline-color", "#d6d1ca");
+      if (src === "building") set(id, "fill-outline-color", "#aab3c0");
     } else if (l.type === "line") {
-      const color = src === "water" || src === "waterway" ? "#c4d7df"
-        : src === "park" ? "#c8d7c2"
-        : src === "boundary" ? "#c7c2cc"
-        : src === "aeroway" ? "#dedbd6"
+      const color = src === "water" || src === "waterway" ? "#9fc3dc"
+        : src === "park" ? "#a6caa9"
+        : src === "boundary" ? "#969daf"
+        : src === "aeroway" ? "#c3c9d3"
         : src !== "transportation" ? null
-        : /rail|hatching/.test(id) ? "#cbc8c3"
-        : /casing/.test(id) ? "#dedad3"
-        : /motorway|trunk|primary/.test(id) ? "#f4e8d3"
-        : /secondary|tertiary|link/.test(id) ? "#f9f3e6"
-        : /path|pedestrian/.test(id) ? "#e2ddd5" : "#ffffff";
+        : /rail|hatching/.test(id) ? "#7d8796"
+        : /casing/.test(id) ? (/motorway|trunk|primary/.test(id) ? "#8793a5" : /secondary|tertiary|link/.test(id) ? "#9ea8b8" : "#b9c1cc")
+        : /path|pedestrian/.test(id) ? "#c6ced8" : "#ffffff";
       if (color) set(id, "line-color", color);
-    } else if (l.type === "fill-extrusion") set(id, "fill-extrusion-color", "#e0dcd5");
+    } else if (l.type === "fill-extrusion") set(id, "fill-extrusion-color", "#c3cad4");
     else if (l.type === "symbol") {
-      set(id, "text-color", src === "place" ? "#4b5563" : /water/.test(src) ? "#6b8794" : "#737a84");
-      set(id, "text-halo-color", "#f6f4f1");
-      if (src === "poi" || /shield/.test(id)) set(id, "icon-opacity", 0.55);
+      set(id, "text-color", src === "place" ? "#2f3a4a" : /water/.test(src) ? "#3f6d8a" : "#55606f");
+      set(id, "text-halo-color", "#f4f6f9");
+      if (src === "poi" || /shield/.test(id)) set(id, "icon-opacity", 0.65);
     }
   }
 }
@@ -1179,19 +1186,23 @@ function countdown(node) {
 }
 setInterval(() => document.querySelectorAll("#sheet .min").forEach(countdown), 10000);
 
-// Nächste Abfahrten einer Haltestelle
-async function showStop(stopId, name) {
+// Nächste Abfahrten einer Haltestelle; "count" hält beim Auffrischen die geladene Menge
+async function showStop(stopId, name, count = 20) {
   const current = openSheet(name);
   drawPath([], []);
   $("sheet-title").replaceChildren(starButton("stops", { id: stopId, name }), " " + name);
-  sheetRefresh = () => showStop(stopId, name);
-  try {
-    const data = await api("v6/stoptimes", { stopId, n: "20" });
-    if (!current()) return;
-    const list = el("div");
-    for (const s of data.stopTimes) {
+  const list = el("div"), more = el("button", "Spätere Abfahrten laden"), note = el("p");
+  const seen = new Set();
+  let cursor = null, last = null;
+  sheetRefresh = () => showStop(stopId, name, Math.min(100, Math.max(20, seen.size)));
+  const add = data => {
+    let added = 0;
+    for (const s of data.stopTimes || []) {
       const when = s.place.departure;
       if (!when) continue;
+      const key = s.tripId + "|" + (s.place.scheduledDeparture || when);
+      if (seen.has(key)) continue;
+      seen.add(key); added++; last = when;
       const row = el("button", undefined, "row");
       const gone = s.cancelled || s.tripCancelled;
       const info = el("span", s.headsign || s.tripTo?.name || "", "dest");
@@ -1203,7 +1214,25 @@ async function showStop(stopId, name) {
       row.onclick = () => showTrip(s.tripId, s.displayName || "?", s.mode);
       list.append(row);
     }
-    $("sheet-body").replaceChildren(list.childElementCount ? list : el("p", "Keine Abfahrten gefunden."));
+    cursor = data.nextPageCursor || null;
+    return added;
+  };
+  more.onclick = async () => {
+    more.disabled = true; more.textContent = "Wird geladen …"; note.textContent = "";
+    try {
+      const params = cursor ? { stopId, n: "20", pageCursor: cursor }
+        : { stopId, n: "20", time: new Date(Date.parse(last) + 60000).toISOString() };
+      const data = await api("v6/stoptimes", params);
+      if (!current()) return;
+      if (!add(data)) { more.hidden = true; note.textContent = "Keine späteren Abfahrten gefunden."; }
+    } catch (e) { if (current()) note.textContent = "Abruf fehlgeschlagen (" + e.message + "). Bitte erneut versuchen."; }
+    more.disabled = false; more.textContent = "Spätere Abfahrten laden";
+  };
+  try {
+    const data = await api("v6/stoptimes", { stopId, n: String(count) });
+    if (!current()) return;
+    if (add(data)) $("sheet-body").replaceChildren(list, more, note);
+    else $("sheet-body").replaceChildren(el("p", "Keine Abfahrten gefunden."));
   } catch (e) { if (current()) failed(e); }
 }
 
@@ -1561,6 +1590,77 @@ function showFavorites() {
       showPlanner().click();          // gleich die aktuellen Verbindungen suchen
     }, "Noch keine. Im Routenplaner Start und Ziel wählen und speichern."));
 }
+
+// ---------- Probleme melden ----------
+// Die Seite hat keinen Server: Meldungen bleiben in diesem Browser und lassen sich weitergeben
+const CATEGORIES = ["Überfüllt", "Verschmutzt", "Defekt (Tür, Sitz, Fenster)", "Heizung / Klimaanlage",
+  "Aufzug / Rolltreppe defekt", "Nicht barrierefrei", "Fahrt ausgefallen", "Anzeige oder Durchsage falsch",
+  "Haltestelle beschädigt", "WC defekt", "Sicherheit / Belästigung", "Sonstiges"];
+function showReport() {
+  const about = follow ? "Linie " + (shown.get(follow.id)?.name || "")
+    : !$("sheet").hidden ? $("sheet-title").textContent.replace(/[★☆]/g, "").trim() : "";
+  openSheet("Melden");
+  drawPath([], []);
+  let category = null;
+  const cats = el("div", undefined, "cats");
+  const warn = el("p", "In Notfällen sofort 110 oder 112 anrufen.");
+  warn.hidden = true;
+  cats.append(...CATEGORIES.map(name => {
+    const b = el("button", name);
+    b.type = "button"; b.setAttribute("aria-pressed", "false");
+    b.onclick = () => {
+      category = name;
+      cats.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+      warn.hidden = !name.startsWith("Sicherheit");
+      note.textContent = "";
+    };
+    return b;
+  }));
+  const where = el("input"); where.type = "text"; where.placeholder = "Linie oder Haltestelle";
+  where.setAttribute("aria-label", where.placeholder);
+  where.value = ["Favoriten", "Route planen", "Melden"].includes(about) ? "" : about;
+  const text = el("textarea"); text.placeholder = "Beschreibung (freiwillig)";
+  text.setAttribute("aria-label", "Beschreibung");
+  const send = el("button", "Meldung speichern und teilen", "primary"), note = el("p");
+  const history = el("div");
+  const format = r => "Meldung: " + r.category + (r.where ? "\nOrt: " + r.where : "") +
+    "\nZeit: " + new Date(r.time).toLocaleString("de-DE") + (r.text ? "\n" + r.text : "");
+  const share = async r => {
+    try {
+      if (navigator.share) return await navigator.share({ title: "Meldung Nahverkehr", text: format(r) });
+      await navigator.clipboard.writeText(format(r));
+      note.textContent = "In die Zwischenablage kopiert.";
+    } catch (e) {
+      if (e.name !== "AbortError") note.textContent = "Teilen nicht möglich. Die Meldung steht unten.";
+    }
+  };
+  const list = () => {
+    const items = store.get("reports", []);
+    history.replaceChildren(...(items.length ? [el("h3", "Meine Meldungen")] : []), ...items.map(r => {
+      const line = el("div", undefined, "fav"), row = el("button", undefined, "row"), remove = el("button", "✕", "star");
+      const info = el("span", r.category + (r.where ? " · " + r.where : ""), "dest");
+      info.append(el("small", new Date(r.time).toLocaleString("de-DE") + (r.text ? " · " + r.text : "")));
+      row.append(info);
+      row.onclick = () => share(r);
+      remove.setAttribute("aria-label", "Meldung löschen");
+      remove.onclick = () => { store.set("reports", store.get("reports", []).filter(x => x.time !== r.time)); list(); };
+      line.append(row, remove);
+      return line;
+    }));
+  };
+  send.onclick = () => {
+    if (!category) return note.textContent = "Bitte zuerst eine Kategorie wählen.";
+    const r = { category, where: where.value.trim(), text: text.value.trim(), time: new Date().toISOString() };
+    const saved = store.set("reports", [r, ...store.get("reports", [])].slice(0, 30));
+    note.textContent = saved ? "Gespeichert." : "Speichern in diesem Browser nicht möglich.";
+    list();
+    share(r);
+  };
+  $("sheet-body").replaceChildren(el("p", "Die Meldung geht nicht automatisch an den Verkehrsbetrieb. Du kannst sie speichern und selbst weitergeben."),
+    cats, warn, where, text, send, note, history);
+  list();
+}
+$("report").onclick = showReport;
 
 // ---------- Auffrischen ohne Neuladen: Ausschnitt, Filter und Verfolgung bleiben ----------
 function refreshData(button) {
