@@ -112,7 +112,8 @@
     body.sheet-open #fabs{display:none}
     body.planning #sheet{height:68%}
     body.sheet-open #follow{bottom:calc(48% + 8px)}
-    body.following #sheet{bottom:0}
+    body.following #sheet{bottom:0;height:calc(132px + env(safe-area-inset-bottom))}
+    body.sheet-open.following #follow{bottom:calc(132px + env(safe-area-inset-bottom))}
   }
   @media (max-height:500px){
     #sheet{top:calc(70px + env(safe-area-inset-top));bottom:8px}
@@ -123,6 +124,8 @@
   .maplibregl-ctrl-bottom-left .maplibregl-ctrl-group{display:none}
   body.night .maplibregl-ctrl-attrib{background:#111827cc;color:#9ca3af}
   body.night .maplibregl-ctrl-attrib a{color:#d1d5db}
+  .pin{display:flex;align-items:center;gap:6px;padding:5px 11px;border-radius:16px;background:var(--dot);color:#fff;border:2px solid #fff;box-shadow:0 3px 12px #0005;font:700 13px Inter,system-ui,sans-serif;cursor:pointer;white-space:nowrap}
+  .pin::after{content:"";position:absolute;left:50%;bottom:-9px;margin-left:-6px;border:6px solid transparent;border-top-color:#fff;border-bottom-width:0;border-top-width:8px}
 </style>
 </head>
 <body>
@@ -543,7 +546,9 @@ async function load() {
   if (!ready || document.hidden) return;
   if (controller) controller.abort();
   if (map.getZoom() < minZoom()) {
-    vehicles.clear(); status("Zoom näher heran, um Fahrzeuge zu sehen."); return;
+    vehicles.clear();
+    if (!pinned) status("Zoom näher heran, um Fahrzeuge zu sehen.");
+    return;
   }
   controller = new AbortController();
   const c = map.getCenter(), b = map.getBounds();
@@ -755,14 +760,18 @@ function draw() {
     [Math.min(b.getEast(), c.lng + 0.06 * spread()), Math.min(b.getNorth(), c.lat + 0.04 * spread())]);
   active.clear();
   let live = 0;
-  if (zoom >= minZoom()) vehicles.forEach((list, id) => {
-    const seg = list.find(s => s.t1 >= now);
-    if (!seg || seg.t0 - now > 60000) return;
+  const entries = new Map(zoom >= minZoom() ? vehicles : []);
+  if (pinned) entries.set(pinned.id, pinned.segs);
+  entries.forEach((list, id) => {
+    const chosen = pinned?.id === id;
+    const seg = chosen ? pinSegment() : list.find(s => s.t1 >= now);
+    if (!seg || (!chosen && seg.t0 - now > 60000)) return;
     const bus = BUS.has(seg.mode), kind = KIND[seg.mode];
-    if (!kind || (!lineFocus && !$("k-" + kind).checked)) return;
+    if (!kind || (!chosen && !lineFocus && !$("k-" + kind).checked)) return;
     if (!lineFocus && zoom < MIN_ZOOM && kind !== "train" && kind !== "sbahn") return;
     const name = seg.trips[0].displayName || "?";
-    if (lineFocus ? name !== lineFocus.name || kind !== KIND[lineFocus.mode]
+    if (chosen) { /* die gewählte Fahrt immer zeigen */ }
+    else if (lineFocus ? name !== lineFocus.name || kind !== KIND[lineFocus.mode]
                   : filter && name.toLowerCase().replace(/^bus\s*/, "") !== filter) return;
     if (seg.len === undefined) seg.len = pathLength(seg.path);
     active.set(id, { seg, name, kind, bus, f: formation(seg.mode), night: night > 0.3 });
@@ -796,7 +805,9 @@ function step(force) {
     const entry = { seg, name: a.name, pos, drawn: force ? pos : prev, cars: [] };
     shown.set(id, entry);
     motion.get(id).pos = pos;
-    if (!view.contains(pos)) continue;
+    const chosen = pinned?.id === id;
+    if (chosen) pinned.marker.setLngLat(pos);
+    if (!chosen && !view.contains(pos)) continue;
     const type = kind === "ubahn" ? "ubahn" : kind === "sbahn" ? "sbahn"
       : kind === "train" ? (FAR.has(seg.mode) ? "fern" : "regio") : null;
     const paint = color(seg);
@@ -894,7 +905,47 @@ function addEnvironment() {
   map.addImage("windows", g.getImageData(0, 0, size, size));
 }
 
+// ---------- Sanfte Tagesfarben statt der kräftigen Grundkarte ----------
+function softenMap() {
+  const set = (id, key, value) => { try { map.setPaintProperty(id, key, value); } catch (e) { /* Ebene kennt das nicht */ } };
+  for (const l of map.getStyle().layers) {
+    const src = l["source-layer"] || "", id = l.id;
+    if (l.type === "background") set(id, "background-color", "#eeece7");
+    else if (l.type === "raster") { set(id, "raster-opacity", 0.3); set(id, "raster-saturation", -0.6); }
+    else if (l.type === "fill") {
+      if (l.paint?.["fill-pattern"]) continue;
+      const color = src === "water" ? "#c4d7df"
+        : src === "park" ? "#dbe5d6"
+        : src === "landcover" ? (/wood|forest/.test(id) ? "#d3dfcd" : /sand/.test(id) ? "#eee9dc" : /ice/.test(id) ? "#eef2f3" : "#dde6d6")
+        : src === "landuse" ? (/pitch|track|cemetery/.test(id) ? "#d9e3d4" : /residential/.test(id) ? "#edebe7" : "#eae6e1")
+        : src === "building" ? "#e3dfd9"
+        : src === "transportation" || src === "aeroway" ? "#e9e6e1" : null;
+      if (!color) continue;
+      set(id, "fill-color", color);
+      if (src === "building") set(id, "fill-outline-color", "#d6d1ca");
+    } else if (l.type === "line") {
+      const color = src === "water" || src === "waterway" ? "#c4d7df"
+        : src === "park" ? "#c8d7c2"
+        : src === "boundary" ? "#c7c2cc"
+        : src === "aeroway" ? "#dedbd6"
+        : src !== "transportation" ? null
+        : /rail|hatching/.test(id) ? "#cbc8c3"
+        : /casing/.test(id) ? "#dedad3"
+        : /motorway|trunk|primary/.test(id) ? "#f4e8d3"
+        : /secondary|tertiary|link/.test(id) ? "#f9f3e6"
+        : /path|pedestrian/.test(id) ? "#e2ddd5" : "#ffffff";
+      if (color) set(id, "line-color", color);
+    } else if (l.type === "fill-extrusion") set(id, "fill-extrusion-color", "#e0dcd5");
+    else if (l.type === "symbol") {
+      set(id, "text-color", src === "place" ? "#4b5563" : /water/.test(src) ? "#6b8794" : "#737a84");
+      set(id, "text-halo-color", "#f6f4f1");
+      if (src === "poi" || /shield/.test(id)) set(id, "icon-opacity", 0.55);
+    }
+  }
+}
+
 map.on("load", () => {
+  softenMap();
   map.addSource("vehicles", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
   addEnvironment();
   map.addLayer(modelLayer);
@@ -971,6 +1022,7 @@ function badge(o) {
 function openSheet(title) {
   sheetRefresh = null;
   lineFocus = null;
+  clearPinned();
   const seq = ++sheetSeq;
   $("sheet-title").replaceChildren(title);
   $("sheet-body").replaceChildren(el("p", "Wird geladen …"));
@@ -984,6 +1036,7 @@ function openSheet(title) {
 function closeSheet() {
   sheetRefresh = null;
   lineFocus = null;
+  clearPinned();
   load();
   sheetSeq++;
   $("sheet").hidden = true;
@@ -1014,6 +1067,73 @@ function drawPath(legs, stops, fit) {
   }
 }
 
+// ---------- Ausgewählte Fahrt: das Fahrzeug aus den Fahrtdaten selbst berechnen ----------
+// Die Kartenabfrage liefert nur den Ausschnitt; so ist der gewählte Zug immer zu sehen
+let pinned = null;
+function tripSegments(legs, tripId, name) {
+  const segs = [];
+  for (const leg of legs) {
+    const stops = [leg.from, ...(leg.intermediateStops || []), leg.to];
+    const line = leg.legGeometry ? decode(leg.legGeometry.points, leg.legGeometry.precision ?? 6)
+                                 : stops.map(s => [s.lon, s.lat]);
+    let at = 0;
+    // Nächstgelegener Streckenpunkt, immer hinter dem vorherigen
+    const nearest = s => {
+      let best = at, gap = Infinity;
+      for (let i = at; i < line.length; i++) {
+        const d = meters(line[i], [s.lon, s.lat]);
+        if (d < gap) { gap = d; best = i; }
+        if (gap < 150 && d > gap + 1000) break;
+      }
+      return best;
+    };
+    at = nearest(stops[0]);
+    for (let i = 1; i < stops.length; i++) {
+      const a = stops[i - 1], b = stops[i], end = nearest(b);
+      const path = end > at ? line.slice(at, end + 1) : [[a.lon, a.lat], [b.lon, b.lat]];
+      at = end;
+      const departure = a.departure || a.arrival, arrival = b.arrival || b.departure;
+      if (!departure || !arrival) continue;
+      segs.push({ mode: leg.mode, path, len: pathLength(path), routeColor: leg.routeColor, from: a, to: b,
+        departure, arrival, t0: Date.parse(departure), t1: Date.parse(arrival),
+        scheduledDeparture: a.scheduledDeparture, scheduledArrival: b.scheduledArrival || b.scheduledDeparture,
+        realTime: !!leg.realTime, trips: [{ tripId, displayName: name }] });
+    }
+  }
+  return segs;
+}
+const pinSegment = () => pinned.segs.find(s => s.t1 >= Date.now()) || pinned.segs[pinned.segs.length - 1];
+function setPinned(tripId, name, mode, legs) {
+  const segs = tripSegments(legs, tripId, name);
+  if (!segs.length) return null;
+  const node = el("button", name, "pin");
+  node.type = "button";
+  node.style.setProperty("--dot", lineColor(legs[0]));
+  node.onclick = e => { e.stopPropagation(); startFollow(tripId); };
+  pinned = { id: tripId, name, mode, segs,
+    marker: new maplibregl.Marker({ element: node, anchor: "bottom", offset: [0, -14] }).setLngLat(segs[0].path[0]).addTo(map) };
+  noteDelays(new Map([[tripId, [pinSegment()]]]), new Date());
+  draw();
+  return segs;
+}
+function clearPinned() {
+  pinned?.marker.remove();
+  pinned = null;
+}
+// Verspätungen der gewählten Fahrt regelmäßig nachladen
+setInterval(async () => {
+  const p = pinned;
+  if (!p || document.hidden) return;
+  try {
+    const trip = await api("v6/trip", { tripId: p.id });
+    if (pinned !== p) return;
+    const segs = tripSegments(trip.legs.filter(l => l.mode !== "WALK"), p.id, p.name);
+    if (!segs.length) return;
+    p.segs = segs;
+    noteDelays(new Map([[p.id, [pinSegment()]]]), new Date());
+  } catch (e) { /* beim nächsten Mal erneut */ }
+}, 30000);
+
 // Linienverlauf eines Fahrzeugs oder einer Abfahrt
 async function showTrip(tripId, name, mode, keepView) {
   const current = openSheet("Linie " + name);
@@ -1028,9 +1148,17 @@ async function showTrip(tripId, name, mode, keepView) {
       .map(s => ({ ...s, color: lineColor(l) })))
       .filter((s, i, a) => !i || s.stopId !== a[i - 1].stopId);
     drawPath(legs, stops, !keepView);
+    const segs = setPinned(tripId, name, mode, legs);
+    const noun = BUS.has(mode) ? "Bus" : KIND[mode] === "train" ? "Zug" : "Bahn";
+    const toIt = el("button", "Zu" + (noun === "Bahn" ? "r " : "m ") + noun, "primary");
+    toIt.onclick = () => startFollow(tripId);
+    const state = !segs ? "Keine Position verfügbar."
+      : Date.now() < segs[0].t0 ? "Noch nicht gestartet: Abfahrt " + clock(segs[0].departure) + " ab " + segs[0].from.name + "."
+      : Date.now() > segs[segs.length - 1].t1 ? "Diese Fahrt ist beendet."
+      : "Position aus Fahrplan und Verspätung geschätzt.";
     sheetRefresh = () => showTrip(tripId, name, mode, true);
     const head = el("p");
-    head.append(badge(legs[0]), " nach " + (legs[0].headsign || stops[stops.length - 1].name));
+    head.append(badge({ ...legs[0], displayName: name }), " nach " + (legs[0].headsign || stops[stops.length - 1].name));
     const list = el("div");
     for (const s of stops) {
       const when = s.departure || s.arrival, planned = s.scheduledDeparture || s.scheduledArrival;
@@ -1039,7 +1167,7 @@ async function showTrip(tripId, name, mode, keepView) {
       row.onclick = () => map.easeTo({ center: [s.lon, s.lat], zoom: 16.5 });
       list.append(row);
     }
-    $("sheet-body").replaceChildren(head, el("p", "Nur Fahrzeuge dieser Linie werden angezeigt."), list);
+    $("sheet-body").replaceChildren(head, ...(segs ? [toIt] : []), el("p", state + " Sonst sind nur Fahrzeuge dieser Linie zu sehen."), list);
   } catch (e) { if (current()) failed(e); }
 }
 
