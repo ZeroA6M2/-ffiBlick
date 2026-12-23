@@ -3,2233 +3,364 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Busblick 3D</title>
-<link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" content="#14233b">
-<link rel="apple-touch-icon" href="icon-180.png">
-<link rel="icon" href="icon-192.png">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Busblick">
+<title>Flugblick 3D</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
 <style>
-  :root{--bg:#fff;--text:#111827;--muted:#6b7280;--line:#11182718;--soft:#f1f3f5;--shadow:0 6px 22px #0000001f;--edge:transparent;--strong:#111827;--on-strong:#fff}
-  body.night{--bg:#111827d9;--text:#f3f4f6;--muted:#9ca3af;--line:#ffffff1f;--soft:#ffffff14;--shadow:0 10px 30px #0008;--edge:#ffffff1f;--strong:#fff;--on-strong:#111827}
-  html,body,#map{margin:0;height:100%;width:100%;overflow:hidden}
+  html,body,#map{margin:0;width:100%;height:100%;overflow:hidden}
   @supports (height:100dvh){html,body,#map{height:100dvh}}
-  body{font:14px/1.4 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--text)}
-  svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
-  button,input,select{font:inherit;color:inherit;box-sizing:border-box}
-  button{cursor:pointer;background:none;border:0;padding:0;-webkit-tap-highlight-color:transparent}
-  [hidden]{display:none!important}
-  .glass{background:var(--bg);color:var(--text);border:1px solid var(--edge);box-shadow:var(--shadow);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
-  #top{position:absolute;top:calc(12px + env(safe-area-inset-top));left:12px;right:12px;max-width:390px;z-index:5;pointer-events:none}
-  #top>*{pointer-events:auto}
-  #routecard{border-radius:22px;padding:6px 8px 6px 16px}
-  #fields{display:flex;align-items:center;gap:6px}
-  #card-fields{flex:1;min-width:0}
-  #card-fields>div+div{border-top:1px solid var(--line)}
-  #card-fields input{width:100%;border:0;background:none;outline:none;font-size:16px;height:42px;padding:0 0 0 20px;text-overflow:ellipsis}
-  #card-fields input::placeholder{color:var(--muted)}
-  #card-fields>div{position:relative}
-  #card-fields>div::before{content:"";position:absolute;left:0;top:16px;width:6px;height:6px;border:2px solid var(--muted);border-radius:50%}
-  #card-fields>div+div::before{border-radius:2px;border-color:var(--text)}
-  #card-fields .hits{max-height:35vh;overflow:auto}
-  #card-fields .hits:not(:empty){border-top:1px solid var(--line)}
-  #card-fields .hits button{display:block;width:100%;text-align:left;padding:10px 0 10px 20px}
-  .swap{width:36px;height:36px;flex:none;border-radius:50%;background:var(--soft);display:flex;align-items:center;justify-content:center}
-  .swap svg{width:18px;height:18px}
-  #calc{display:none;width:100%;height:40px;margin:4px 0 2px -4px;border-radius:14px;background:var(--strong);color:var(--on-strong);font-weight:600}
-  #routecard.filled #calc{display:block}
-  body.planning #routecard{display:none}
-  .swaprow{display:flex;gap:8px;margin:0 0 8px}
-  #sheet .swaprow button{min-height:44px;border-radius:12px;background:var(--soft)}
-  #sheet .swaprow .here{flex:1}
-  #sheet .swaprow .swap{width:44px;height:44px;border-radius:12px}
-  #kinds{display:flex;gap:6px;overflow-x:auto;padding:10px 2px 14px;margin:0 -2px;scrollbar-width:none}
-  #kinds::-webkit-scrollbar{display:none}
-  #kinds label{display:flex;align-items:center;gap:6px;flex:none;box-shadow:0 2px 6px #0000001f;border-radius:20px;padding:7px 10px;font-size:12px;font-weight:600;cursor:pointer;user-select:none}
-  #kinds input{position:absolute;opacity:0;width:1px;height:1px}
-  #kinds i{width:8px;height:8px;border-radius:4px;background:var(--dot)}
-  #kinds label:has(input:not(:checked)){color:var(--muted)}
-  #kinds label:has(input:not(:checked)) i{background:#9ca3af}
-  #kinds label:has(input:focus-visible){outline:2px solid #3b82f6}
-  #toast{display:table;margin:0 auto;border-radius:16px;padding:6px 12px;font-size:12px}
-  #fabs{position:absolute;right:14px;bottom:calc(30px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px;z-index:4}
-  #fabs button{width:46px;height:46px;border-radius:50%;display:flex;align-items:center;justify-content:center}
-  #compass svg{fill:currentColor;stroke:none;opacity:.6;width:28px;height:28px}
-  #compass #needle{fill:#e3262f}
-  #compass svg path#needle{opacity:1}
-  .spin svg{animation:turn .8s linear infinite}
-  @keyframes turn{to{transform:rotate(360deg)}}
-  #panel{position:absolute;right:70px;bottom:calc(30px + env(safe-area-inset-bottom));width:min(280px,calc(100% - 90px));max-height:calc(100% - 180px);overflow:auto;border-radius:20px;padding:16px;z-index:6}
-  #panel.closed{display:none}
-  #panel h1{font-size:17px;margin:0 0 10px}
-  #panel select,#panel input[type=text]{width:100%;font-size:16px;min-height:42px;margin:0 0 8px;padding:6px 10px;border:1px solid var(--line);border-radius:12px;background:var(--soft)}
-  #panel option{color:#111827}
-  #panel label{display:flex;align-items:center;gap:10px;margin:2px 0 10px}
-  #panel input[type=checkbox]{width:20px;height:20px;margin:0}
-  #status{font-size:12px;color:var(--muted)}
-  #sheet{position:absolute;left:12px;top:calc(var(--top, 170px) + 4px);bottom:36px;width:390px;max-width:calc(100% - 24px);display:flex;flex-direction:column;border-radius:24px;padding:14px 20px;z-index:5;box-sizing:border-box}
-  #grab{display:none}
+  body{font:14px/1.4 system-ui,sans-serif;color:#16202a}
+  #panel{position:absolute;top:calc(10px + env(safe-area-inset-top));left:10px;width:250px;max-width:calc(100% - 80px);box-sizing:border-box;background:#fffffff2;border-radius:10px;padding:10px 12px;box-shadow:0 2px 12px #0003;max-height:calc(100% - 80px);overflow:auto}
   header{display:flex;align-items:center;justify-content:space-between;gap:8px}
-  #sheet h2{font-size:20px;line-height:1.25;margin:0}
-  #sheet h3{font-size:14px;margin:14px 0 4px}
-  #sheet-close{width:40px;height:40px;flex:none;color:var(--muted);font-size:18px}
-  #sheet-body{overflow:auto;margin-top:6px}
-  #sheet p{margin:8px 0;color:var(--muted)}
-  #sheet .row{display:flex;gap:12px;align-items:center;width:100%;text-align:left;padding:11px 0;min-height:44px;border-bottom:1px solid var(--line)}
-  #sheet .row>b{min-width:64px;flex:none}
-  #sheet .past{opacity:.5}
-  .badge{display:inline-block;min-width:28px;text-align:center;padding:4px 7px;border-radius:8px;font-weight:700;font-size:13px}
-  #sheet .row>.badge{min-width:42px;flex:none}
-  .dest{flex:1;min-width:0;font-size:15px}
-  .dest small{display:block;color:var(--muted);font-size:12px}
-  .late{color:#e0565b;font-size:12px;font-weight:600}
-  .min{font-size:18px;font-weight:700;min-width:54px;text-align:right;white-space:nowrap}
-  .min small{font-size:11px;font-weight:500;color:var(--muted)}
-  .walk{font-size:12px;opacity:.75}
-  .card{border-bottom:1px solid var(--line);padding:6px 0 10px}
-  #sheet input,#sheet select{width:100%;font-size:16px;min-height:44px;margin:0 0 8px;padding:6px 10px;border:1px solid var(--line);border-radius:12px;background:var(--soft)}
-  body.night #sheet input,body.night #sheet select{color-scheme:dark}
-  #sheet-body>button:not(.row),#sheet-body>div:not(.fav):not(.swaprow):not(.cats):not(.field)>button:not(.row){width:100%;min-height:44px;margin:0 0 8px;border-radius:12px;background:var(--soft)}
-  #sheet-body>button.primary{background:var(--strong);color:var(--on-strong);font-weight:600}
-  #sheet .fav{display:flex;gap:6px;align-items:center}
-  #sheet .fav .row{flex:1;width:auto}
-  #sheet .fav button.star{color:var(--muted);font-size:18px}
-  #sheet button.star{width:40px;height:40px;flex:none;font-size:22px;color:#f59e0b}
-  #sheet header h2{flex:1;display:flex;align-items:center;gap:8px}
-  #sheet-title .star{order:2;margin-left:auto}
-  #follow{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(30px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:8px;width:max-content;max-width:calc(100% - 24px);margin-bottom:10px;box-sizing:border-box;border-radius:20px;padding:8px 8px 8px 18px;z-index:5}
+  h1{font-size:17px;margin:0}
+  select,input,button{font:inherit;box-sizing:border-box;width:100%;margin:0 0 6px;padding:6px 8px;border:1px solid #bbc4cc;border-radius:6px;background:#fff;color:inherit}
+  button{cursor:pointer}
+  #panel #toggle{display:none;width:44px;height:44px;margin:0;flex:none}
+  #controls{margin-top:8px}
+  #status{margin-top:6px;font-size:12px;color:#4a5966;white-space:pre-line}
+  #follow{position:absolute;left:50%;transform:translateX(-50%);bottom:44px;display:flex;align-items:center;gap:8px;width:max-content;max-width:calc(100% - 20px);box-sizing:border-box;background:#14233bf2;color:#fff;border-radius:12px;padding:8px 8px 8px 14px;box-shadow:0 2px 14px #0005}
+  #follow[hidden]{display:none}
   #follow-text{white-space:pre-line}
-  #follow button{width:40px;height:40px;flex:none;border-radius:50%;background:var(--soft)}
-  body.following #fabs{bottom:calc(140px + env(safe-area-inset-bottom))}
-  body.following #sheet{bottom:130px}
-  @media (max-width:600px){
-    #sheet{left:0;right:0;top:auto;bottom:0;width:auto;max-width:none;height:48%;border-radius:26px 26px 0 0;padding:8px 20px calc(30px + env(safe-area-inset-bottom))}
-    #grab{display:block;width:100%;height:24px;margin:-8px 0 0;flex:none;position:relative;cursor:grab}
-    #grab::after{content:"";position:absolute;left:50%;top:10px;width:44px;height:5px;margin-left:-22px;border-radius:3px;background:#8889}
-    #grab,#sheet header{touch-action:none;user-select:none;-webkit-user-select:none}
-    #sheet{transition:height .2s ease}
-    #sheet.dragging{transition:none}
-    body.sheet-open #fabs{display:none}
-    body.planning #sheet{height:68%}
-    body.sheet-open #follow{bottom:calc(48% + 8px)}
-    body.sheet-min #sheet{height:calc(190px + env(safe-area-inset-bottom));padding-bottom:calc(14px + env(safe-area-inset-bottom))}
-    body.sheet-min #follow{bottom:calc(198px + env(safe-area-inset-bottom))}
-    body.following #sheet{bottom:0;height:calc(132px + env(safe-area-inset-bottom))}
-    body.sheet-open.following #follow{bottom:calc(132px + env(safe-area-inset-bottom))}
+  #follow button{width:40px;height:40px;margin:0;flex:none;background:#223248;border-color:#3b4f6b;color:#fff}
+  body.night #panel{background:#152030f2;color:#e6edf5}
+  body.night #panel select,body.night #panel input,body.night #panel button{background:#223248;border-color:#3b4f6b}
+  body.night #status{color:#9fb0c4}
+  @media (max-width:600px),(max-height:500px){
+    #panel #toggle{display:block}
+    #panel.closed #controls{display:none}
+    #controls select,#controls input,#controls button{font-size:16px;min-height:44px}
   }
-  @media (max-height:500px){
-    #sheet{top:calc(70px + env(safe-area-inset-top));bottom:8px}
-    body.sheet-open #top{display:none}
-    #fabs{flex-direction:row;bottom:28px}
-    #panel{right:14px;bottom:82px;max-height:calc(100% - 100px)}
-  }
-  .maplibregl-ctrl-bottom-left .maplibregl-ctrl-group{display:none}
-  body.night .maplibregl-ctrl-attrib{background:#111827cc;color:#9ca3af}
-  body.night .maplibregl-ctrl-attrib a{color:#d1d5db}
-  .pin{display:flex;align-items:center;gap:6px;padding:5px 11px;border-radius:16px;background:var(--dot);color:#fff;border:2px solid #fff;box-shadow:0 3px 12px #0005;font:700 13px Inter,system-ui,sans-serif;cursor:pointer;white-space:nowrap}
-  .pin::after{content:"";position:absolute;left:50%;bottom:-9px;margin-left:-6px;border:6px solid transparent;border-top-color:#fff;border-bottom-width:0;border-top-width:8px}
-  #report{position:absolute;left:14px;bottom:calc(46px + env(safe-area-inset-bottom));width:46px;height:46px;border-radius:50%;display:flex;align-items:center;justify-content:center;z-index:4}
-  body.following #report{bottom:calc(140px + env(safe-area-inset-bottom))}
-  body.sheet-open #report{left:416px}
-  @media (max-width:600px){body.sheet-open #report{display:none}}
-  .cats{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 10px}
-  #sheet .cats button{border-radius:18px;padding:8px 13px;background:var(--soft);min-height:38px}
-  #sheet .cats button[aria-pressed=true]{background:var(--strong);color:var(--on-strong)}
-  #sheet textarea{width:100%;box-sizing:border-box;min-height:70px;margin:0 0 8px;padding:8px 10px;font:inherit;font-size:16px;color:inherit;border:1px solid var(--line);border-radius:12px;background:var(--soft)}
-  #sheet button.more{width:100%;min-height:44px;margin:10px 0 4px;border-radius:12px;background:var(--soft)}
-  .card.it{margin:0 0 10px;padding:0 12px;border:1px solid var(--line);border-radius:16px}
-  .card.it.open{border:2px solid var(--muted)}
-  #sheet button.it-head{display:block;width:100%;text-align:left;padding:12px 0}
-  .it-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
-  .it-top b{font-size:19px}
-  .it-top span{font-weight:600}
-  .it-bar{display:flex;gap:3px;margin:8px 0}
-  .it-bar .seg{flex-basis:0;min-width:34px;height:24px;padding:0 4px;box-sizing:border-box;border-radius:7px;font-size:13px;line-height:24px;text-align:center;overflow:hidden;white-space:nowrap}
-  .it-bar .foot{min-width:26px;font-size:11px;color:var(--muted);border:2px dotted var(--muted);line-height:20px}
-  .it-sub{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;font-size:13px;color:var(--muted)}
-  .track{display:inline-block;padding:2px 8px;border-radius:6px;background:var(--strong);color:var(--on-strong);font-size:13px;font-weight:700;white-space:nowrap}
-  .track.changed{background:#f59e0b;color:#111827}
-  .cancel{color:#dc2626}
-  .tl{border-top:1px solid var(--line);padding:12px 0}
-  .tl-stop,.tl-ride,.tl-walk{display:grid;grid-template-columns:48px 16px 1fr;column-gap:8px}
-  .tl-time{display:flex;flex-direction:column;line-height:1.2}
-  .tl-time small{font-size:11px;font-weight:700}
-  .late{color:#dc2626}
-  .ok{color:#16a34a}
-  .tl-dot{position:relative}
-  .tl-dot::after{content:"";position:absolute;left:1px;top:2px;width:8px;height:8px;border:3px solid var(--c);border-radius:50%;background:#fff;z-index:1}
-  .board .tl-dot::before,.alight .tl-dot::before{content:"";position:absolute;left:5px;width:6px;background:var(--c)}
-  .board .tl-dot::before{top:9px;bottom:0}
-  .alight .tl-dot::before{top:0;height:9px}
-  .tl-info{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0;overflow-wrap:anywhere}
-  .tl-bar{justify-self:center;width:6px;background:var(--c)}
-  .tl-ride .tl-info{margin:8px 0;padding:8px 10px;border-radius:12px;background:var(--soft)}
-  .tl-line{display:flex;gap:8px;align-items:center}
-  .tl-info small,.tl-info summary{font-size:12px;color:var(--muted)}
-  .tl-info details{align-self:stretch}
-  .tl-info summary{cursor:pointer;padding:6px 0}
-  .via{display:flex;gap:10px;font-size:13px;padding:3px 0}
-  .via span:first-child{flex:none;width:38px;color:var(--muted)}
-  .tl-walk{font-size:13px;color:var(--muted)}
-  .tl-walk .tl-bar{width:0;background:none;border-left:4px dotted var(--muted)}
-  .tl-walk>span:last-child{padding:8px 0}
-  .tl-change{margin:8px 0 8px 72px;padding:6px 10px;border:1px dashed var(--muted);border-radius:10px;font-size:13px;font-weight:600}
-  .tl-change.tight{border-color:#f59e0b;background:#f59e0b22}
-  #ride{position:absolute;right:12px;top:12px;z-index:6;display:flex;flex-wrap:wrap;gap:8px;align-items:center;max-width:380px;box-sizing:border-box;padding:10px 12px 10px 16px;border-radius:18px}
-  #note{position:absolute;right:12px;top:12px;z-index:7;max-width:380px;padding:10px 16px;border-radius:16px;font-size:13px;font-weight:600}
-  @media (max-width:600px){#note{left:12px;top:calc(var(--top, 170px) + 4px);max-width:none}}
-  #ride-text{flex:1 1 150px;white-space:pre-line;font-size:13px;font-weight:600}
-  #ride button{min-height:40px;padding:0 14px;border-radius:12px;background:var(--soft)}
-  #ride-off{background:var(--strong)!important;color:var(--on-strong)}
-  #ride.ask{border:2px solid #f59e0b}
-  #sheet button.board-btn{align-self:stretch;min-height:44px;margin:4px 0;padding:0 12px;border-radius:12px;border:2px solid var(--strong);font-weight:700}
-  #sheet-body>button.board-btn{width:100%}
-  @media (max-width:600px){#ride{left:12px;right:12px;top:calc(var(--top, 170px) + 4px);max-width:none}}
-  .field>input{padding-right:40px!important}
-  .field>button.clear{position:absolute;right:0;top:0;width:40px;height:42px;color:var(--muted);font-size:15px}
-  #sheet .field{position:relative}
-  #sheet .field>button.clear{height:44px}
-  .field>input:placeholder-shown+button.clear{display:none}
-  button.clear-all{display:none}
-  body.both-filled button.clear-all{display:block}
-  #routecard button.clear-all{width:100%;min-height:36px;color:var(--muted);font-size:13px}
-  #sheet .swaprow button.clear-all{padding:0 10px;font-size:13px}
 </style>
 </head>
 <body>
 <div id="map"></div>
-<div id="top">
-  <div id="routecard" class="glass">
-    <div id="fields"><div id="card-fields"></div>
-      <button class="swap" id="swap" type="button" aria-label="Start und Ziel tauschen" title="Start und Ziel tauschen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M7 4L3 8M7 4l4 4M17 20V4M17 20l-4-4M17 20l4-4"/></svg></button></div>
-    <button id="calc" type="button">Route berechnen</button>
+<div id="panel" class="closed">
+  <header><h1>Flugblick 3D</h1><button id="toggle" aria-label="Menü" aria-expanded="false">☰</button></header>
+  <div id="controls">
+    <select id="place" aria-label="Flughafen">
+      <option value="">Flughafen wählen …</option>
+      <option value="8.5706,50.0333">Frankfurt</option>
+      <option value="11.7861,48.3538">München</option>
+      <option value="13.5033,52.3667">Berlin BER</option>
+      <option value="6.7668,51.2895">Düsseldorf</option>
+      <option value="9.9882,53.6304">Hamburg</option>
+      <option value="7.1427,50.8659">Köln/Bonn</option>
+      <option value="9.2220,48.6899">Stuttgart</option>
+      <option value="8.5492,47.4647">Zürich</option>
+      <option value="16.5697,48.1103">Wien</option>
+    </select>
+    <button id="locate">Zu meinem Standort</button>
+    <input type="text" id="search" placeholder="Rufzeichen filtern, z. B. DLH" aria-label="Rufzeichen filtern">
+    <select id="daytime" aria-label="Tageszeit">
+      <option value="auto">Tageszeit: automatisch</option>
+      <option value="day">Immer Tag</option>
+      <option value="night">Immer Nacht</option>
+    </select>
   </div>
-  <div id="kinds">
-    <label class="glass" style="--dot:#8a2a8f"><input type="checkbox" id="k-bus" checked><i></i>Bus</label>
-    <label class="glass" style="--dot:#d5243a"><input type="checkbox" id="k-tram" checked><i></i>Tram</label>
-    <label class="glass" style="--dot:#1f5fbf"><input type="checkbox" id="k-ubahn" checked><i></i>U-Bahn</label>
-    <label class="glass" style="--dot:#178a4c"><input type="checkbox" id="k-sbahn" checked><i></i>S-Bahn</label>
-    <label class="glass" style="--dot:#6b7280"><input type="checkbox" id="k-train" checked><i></i>Zug</label>
-  </div>
-  <div id="toast" class="glass">Karte wird geladen …</div>
-</div>
-<div id="fabs">
-  <button id="compass" class="glass" aria-label="Nach Norden ausrichten" title="Nach Norden ausrichten" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path id="needle" d="M12 3l4 9H8z"/><path d="M12 21l-4-9h8z"/></svg></button>
-  <button id="favorites" class="glass" aria-label="Favoriten" title="Favoriten"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.700 1-5.800-4.3-4.1 5.9-.9z"/></svg></button>
-  <button id="toggle" class="glass" aria-label="Ansicht und Einstellungen" title="Ansicht" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></svg></button>
-  <button id="refresh" class="glass" aria-label="Daten auffrischen" title="Daten auffrischen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 10-2 6"/><path d="M20 4v7h-7"/></svg></button>
-  <button id="locate" class="glass" aria-label="Zu meinem Standort" title="Mein Standort"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
-</div>
-<button id="report" class="glass" type="button" aria-label="Problem melden" title="Problem melden"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4M5 4h12l-2 4 2 4H5"/></svg></button>
-<div id="panel" class="glass closed">
-  <h1>Busblick 3D</h1>
-  <select id="city" aria-label="Stadt">
-    <option value="">Stadt wählen …</option>
-    <option value="6.9583,50.9413">Köln</option>
-    <option value="13.4050,52.5200">Berlin</option>
-    <option value="9.9937,53.5511">Hamburg</option>
-    <option value="11.5755,48.1374">München</option>
-    <option value="8.6821,50.1109">Frankfurt am Main</option>
-    <option value="9.1829,48.7758">Stuttgart</option>
-    <option value="7.4653,51.5136">Dortmund</option>
-    <option value="12.3731,51.3397">Leipzig</option>
-    <option value="13.7373,51.0504">Dresden</option>
-    <option value="9.7320,52.3759">Hannover</option>
-  </select>
-  <input type="text" id="line" placeholder="Linie filtern, z. B. 136" aria-label="Linie filtern">
-  <label><input type="checkbox" id="glassy" checked> Gebäude durchsichtig</label>
-  <select id="daytime" aria-label="Tageszeit">
-    <option value="auto">Tageszeit: automatisch</option>
-    <option value="day">Immer Tag</option>
-    <option value="night">Immer Nacht</option>
-  </select>
   <div id="status">Karte wird geladen …</div>
 </div>
-<div id="follow" class="glass" hidden><span id="follow-text"></span><button id="follow-stop" aria-label="Verfolgen beenden">✕</button></div>
-<div id="ride" class="glass" hidden role="status"><span id="ride-text"></span><button id="ride-stay" hidden>Nein, fahre mit</button><button id="ride-off">Ausgestiegen</button></div>
-<div id="note" class="glass" hidden role="status"></div>
-<div id="sheet" class="glass" hidden>
-  <div id="grab" role="button" tabindex="0" aria-label="Fenster verkleinern oder vergrößern"></div>
-  <header><h2 id="sheet-title"></h2><button id="sheet-close" aria-label="Schließen">✕</button></header>
-  <div id="sheet-body"></div>
-</div>
+<div id="follow" hidden><span id="follow-text"></span><button id="follow-stop" aria-label="Verfolgen beenden">✕</button></div>
 <script>
 "use strict";
-const API = "https://api.transitous.org/api/v6/map/trips";
-const MIN_ZOOM = 11.5, REFRESH_MS = 30000;
-const WALK_SPEED = 1.4; // Meter pro Sekunde
-const BUS = new Set(["BUS", "COACH"]);
-// Verkehrsmittel der Schnittstelle -> Schalter; alles andere (Fähren, Flüge ...) bleibt außen vor
-const KIND = { BUS: "bus", COACH: "bus", TRAM: "tram", SUBWAY: "ubahn", SUBURBAN: "sbahn",
-  HIGHSPEED_RAIL: "train", LONG_DISTANCE: "train", NIGHT_RAIL: "train",
-  REGIONAL_RAIL: "train", REGIONAL_FAST_RAIL: "train" };
-const FAR = new Set(["HIGHSPEED_RAIL", "LONG_DISTANCE", "NIGHT_RAIL"]);
-const FALLBACK = { BUS: "#8e1f7e", COACH: "#8e1f7e", TRAM: "#c4262e", SUBWAY: "#1455a8",
-  SUBURBAN: "#17813f", REGIONAL_RAIL: "#b45309", REGIONAL_FAST_RAIL: "#b45309",
-  HIGHSPEED_RAIL: "#374151", LONG_DISTANCE: "#374151", NIGHT_RAIL: "#374151" };
-// S-Bahnen und Züge sind schon bei weiterem Ausschnitt sichtbar
-const minZoom = () => lineFocus || $("k-train").checked || $("k-sbahn").checked ? 9 : MIN_ZOOM;
-const spread = () => Math.max(1, Math.pow(2, MIN_ZOOM - map.getZoom()));
+// Hier die Adresse deines Cloudflare Workers eintragen, z. B. "https://flugblick.deinname.workers.dev"
+// Solange das Feld leer ist, zeigt die Seite erfundene Demo-Flugzeuge.
+const PROXY = "";
+
 const $ = id => document.getElementById(id);
-const status = t => {
-  $("status").textContent = t;
-  $("toast").textContent = t;
-  $("toast").hidden = t.includes(" Stand ");
-};
+const status = t => { $("status").textContent = t; };
+const RAD = Math.PI / 180, DEMO = !PROXY;
+if (!window.maplibregl) status("Die Kartenbibliothek konnte nicht geladen werden. Bist du online?");
 
-if (!window.maplibregl || !window.THREE) status("Die Kartenbibliothek konnte nicht geladen werden. Bist du online?");
-
-// Speicher kann gesperrt sein (z. B. privates Fenster): dann ohne Merken weiterarbeiten
-const store = {
-  get(key, fallback) { try { return JSON.parse(localStorage.getItem("busblick." + key)) ?? fallback; } catch (e) { return fallback; } },
-  set(key, value) { try { localStorage.setItem("busblick." + key, JSON.stringify(value)); return true; } catch (e) { return false; } }
-};
-const saved = store.get("view", null);
 const map = new maplibregl.Map({
-  container: "map",
-  style: "https://tiles.openfreemap.org/styles/liberty",
-  center: [6.9583, 50.9413], zoom: 17, pitch: 60, bearing: -20, maxPitch: 75, hash: true,
-  attributionControl: false,
-  pixelRatio: Math.min(window.devicePixelRatio || 1, 2),
-  // Ein Ausschnitt in der Adresse (hash) hat Vorrang vor dem gemerkten
-  ...(saved && !location.hash ? saved : {})
+  container: "map", style: "https://tiles.openfreemap.org/styles/liberty",
+  center: [8.5706, 50.0333], zoom: 10, pitch: 60, maxPitch: 75, hash: true, attributionControl: false
 });
-map.on("moveend", e => { if (e.follow) return; const c = map.getCenter(); store.set("view",
-  { center: [c.lng, c.lat], zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing() }); });
-const settings = ["k-bus", "k-tram", "k-ubahn", "k-sbahn", "k-train", "glassy", "daytime"];
-for (const id of settings) {
-  const input = $(id), box = input.type === "checkbox", value = store.get(id, null);
-  if (value !== null) input[box ? "checked" : "value"] = value;
-  input.addEventListener("change", () => store.set(id, box ? input.checked : input.value));
-}
-// Blauer Punkt mit Genauigkeitskreis, der sich beim Gehen mitbewegt
+map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "top-right");
 const locator = new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true },
-  trackUserLocation: true, showUserHeading: true, showAccuracyCircle: true, fitBoundsOptions: { maxZoom: 17 } });
-map.addControl(locator, "bottom-left");   // nur für den Standortpunkt, Knopf ist ausgeblendet
-locator.on("error", () => status("Standort nicht verfügbar. Prüfe die Freigabe im Browser."));
-locator.on("trackuserlocationstart", () => stopFollow());
-map.addControl(new maplibregl.AttributionControl({ compact: matchMedia("(max-width:600px)").matches, customAttribution:
-  'Fahrten: <a href="https://transitous.org/sources/" target="_blank" rel="noopener">Transitous und Datenquellen</a>' }), "bottom-left");
+  trackUserLocation: true, showUserHeading: true, fitBoundsOptions: { maxZoom: 11 } });
+map.addControl(locator, "top-right");
+map.addControl(new maplibregl.AttributionControl({ compact: matchMedia("(max-width:600px)").matches,
+  customAttribution: 'Flugdaten: <a href="https://adsb.lol" target="_blank" rel="noopener">adsb.lol</a> (ODbL)' }));
 
-let vehicles = new Map();   // tripId -> Liste der Abschnitte
-let shown = new Map();      // tripId -> aktuell gezeichneter Zustand
-let lineFocus = null, follow = null, controller = null, updated = null, ready = false;
+const planes = new Map();     // hex -> Meldung und Darstellung
+let follow = null, ready = false, lastArea = null, nextFetch = 0, busy = false, problem = "", updated = null;
+let lastInput = Date.now(), holdUntil = 0, pointerDown = false, lastNight = -1;
 
-function decode(str, precision) {
-  const f = Math.pow(10, precision), out = [];
-  let i = 0, lat = 0, lon = 0;
-  const next = () => {
-    let shift = 0, result = 0, b;
-    do { b = str.charCodeAt(i++) - 63; result |= (b & 31) << shift; shift += 5; } while (b >= 32);
-    return result & 1 ? ~(result >> 1) : result >> 1;
-  };
-  while (i < str.length) { lat += next(); lon += next(); out.push([lon / f, lat / f]); }
-  return out;
-}
-
-const meters = (a, b) => {
-  const k = Math.cos((a[1] + b[1]) * Math.PI / 360);
+// ---------- Daten ----------
+function distance(a, b) {
+  const k = Math.cos((a[1] + b[1]) / 2 * RAD);
   return Math.hypot((b[0] - a[0]) * 111320 * k, (b[1] - a[1]) * 110540);
-};
-
-// Position und Fahrtrichtung nach "dist" Metern entlang der Linie
-function along(path, dist) {
-  const lens = [];
-  for (let i = 1; i < path.length; i++) { const d = meters(path[i - 1], path[i]); lens.push(d); }
-  let rest = dist;
-  for (let i = 0; i < lens.length; i++) {
-    if (rest <= lens[i] || i === lens.length - 1) {
-      const a = path[i], b = path[i + 1], f = lens[i] ? Math.min(1, rest / lens[i]) : 0;
-      const k = Math.cos(a[1] * Math.PI / 180);
-      return { pos: [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f],
-               angle: Math.atan2((b[1] - a[1]) * 110540, (b[0] - a[0]) * 111320 * k) };
-    }
-    rest -= lens[i];
-  }
-  return { pos: path[0], angle: 0 };
 }
-
-const pathLength = path => path.reduce((sum, p, i) => i ? sum + meters(path[i - 1], p) : 0, 0);
-
-// Anteil der Strecke (0..1) zur Zeit "now": erst an der Haltestelle stehen,
-// dann anfahren, gleichmäßig fahren und vor dem nächsten Halt bremsen
-function progress(seg, now) {
-  const rail = !BUS.has(seg.mode) && seg.mode !== "TRAM";
-  const total = seg.t1 - seg.t0;
-  if (total <= 0) return 1;
-  const dwell = Math.min(rail ? 30000 : 15000, total * 0.2);       // angenommene Haltezeit
-  const drive = total - dwell;
-  const u = Math.min(1, Math.max(0, (now - seg.t0 - dwell) / drive));
-  const a = Math.min(0.35, (rail ? 40000 : 12000) / drive);        // Anteil zum Beschleunigen/Bremsen
-  if (u < a) return u * u / (2 * a * (1 - a));
-  if (u > 1 - a) return 1 - (1 - u) * (1 - u) / (2 * a * (1 - a));
-  return (u - a / 2) / (1 - a);
+function viewArea() {
+  const c = map.getCenter(), b = map.getBounds(), here = [c.lng, c.lat];
+  const nm = distance(here, [b.getEast(), b.getSouth()]) / 1852;
+  return { center: here, radius: Math.min(250, Math.max(15, Math.ceil(nm * 1.2))) };
 }
-
-// Nächstgelegener Punkt der Linie: Abstand dorthin und Streckenmeter ab Beginn
-function project(path, pos) {
-  const k = 111320 * Math.cos(pos[1] * Math.PI / 180);
-  let best = { gap: Infinity, dist: 0 }, run = 0;
-  for (let i = 1; i < path.length; i++) {
-    const ax = (path[i - 1][0] - pos[0]) * k, ay = (path[i - 1][1] - pos[1]) * 110540;
-    const bx = (path[i][0] - pos[0]) * k, by = (path[i][1] - pos[1]) * 110540;
-    const dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy);
-    const t = len ? Math.min(1, Math.max(0, -(ax * dx + ay * dy) / (len * len))) : 0;
-    const gap = Math.hypot(ax + t * dx, ay + t * dy);
-    if (gap < best.gap) best = { gap, dist: run + t * len };
-    run += meters(path[i - 1], path[i]);
-  }
-  return best;
-}
-
-// Nach neuen Daten nicht springen, sondern innerhalb weniger Sekunden hingleiten
-const GLIDE_MS = 5000;
-const motion = new Map();     // tripId -> { pos, version, offset, since }
-let dataVersion = 0;
-function smoothDistance(id, seg, target, now) {
-  let m = motion.get(id);
-  if (!m || now - m.seen > 3000) m = { version: dataVersion, offset: 0, since: now };
-  if (m.version !== dataVersion) {
-    const old = project(seg.path, m.pos), diff = old.dist - target;
-    m.offset = old.gap < 40 && Math.abs(diff) < 600 ? diff : 0;    // große Abweichungen direkt übernehmen
-    m.since = now; m.version = dataVersion;
-  }
-  const rest = Math.max(0, 1 - (now - m.since) / GLIDE_MS);
-  const dist = Math.min(seg.len, Math.max(0, target + m.offset * rest * rest));
-  m.seen = now; motion.set(id, m);
-  return dist;
-}
-
-// Die Schnittstelle nennt keinen Meldezeitpunkt: selbst merken, wann abgerufen
-// wurde und wann sich der Verspätungswert dabei zuletzt geändert hat
-const delays = new Map();     // tripId -> { value, fetched, changed }
-function noteDelays(trips, when) {
-  trips.forEach((list, id) => {
-    const seg = list[0];
-    if (!seg.realTime) return delays.delete(id);
-    const value = Math.round((Date.parse(seg.arrival) - Date.parse(seg.scheduledArrival)) / 60000);
-    const old = delays.get(id);
-    delays.set(id, { value, fetched: when, changed: old ? (old.value === value ? old.changed : when) : null, first: old?.first || when });
+function demoData(area) {
+  const t = Date.now() / 1000, ac = [];
+  const kinds = [["A3","A320",420,9000],["A5","A388",460,11000],["A1","C172",100,1200],["A7","EC35",110,500],["A3","B738",180,1500],["A4","B752",300,5000]];
+  kinds.forEach(([category, type, gs, alt], i) => {
+    const a = (t * gs * 0.514 / 14000 + i * 1.05) % (2 * Math.PI), r = 6000 + i * 2200;
+    ac.push({ hex: "demo" + i, flight: "DEMO" + i, t: type, category, gs, alt_geom: alt / 0.3048,
+      lat: 50.0333 + r * Math.cos(a) / 110540, lon: 8.5706 + r * Math.sin(a) / (111320 * Math.cos(50.03 * RAD)),
+      track: ((a / RAD) + 90) % 360, seen_pos: 0 });
   });
+  return { ac };
 }
-
-// Höhe der Sonne über dem Horizont in Grad (Näherung)
-function sunElevation(date, lat, lon) {
-  const rad = Math.PI / 180, d = date / 86400000 - 10957.5;
-  const g = (357.529 + 0.98560028 * d) * rad;
-  const L = (280.459 + 0.98564736 * d + 1.915 * Math.sin(g) + 0.020 * Math.sin(2 * g)) * rad;
-  const e = (23.439 - 0.00000036 * d) * rad;
-  const ra = Math.atan2(Math.cos(e) * Math.sin(L), Math.cos(L));
-  const dec = Math.asin(Math.sin(e) * Math.sin(L));
-  const H = (280.46061837 + 360.98564736629 * d + lon) * rad - ra;
-  return Math.asin(Math.sin(lat * rad) * Math.sin(dec) + Math.cos(lat * rad) * Math.cos(dec) * Math.cos(H)) / rad;
-}
-
-// 0 = Tag, 1 = Nacht; dazwischen Dämmerung ab Sonnenuntergang
-function nightFactor() {
-  const mode = $("daytime").value;
-  if (mode !== "auto") return mode === "night" ? 1 : 0;
-  const c = map.getCenter();
-  return Math.min(1, Math.max(0, (-0.83 - sunElevation(Date.now(), c.lat, c.lng)) / 5.2));
-}
-
-function applyNight() {
-  const n = Math.round(nightFactor() * 50) / 50;
-  if (n === lastNight) return n;
-  lastNight = n;
-  map.setPaintProperty("night", "background-opacity", 0.9 * n);
-  document.querySelector('meta[name="theme-color"]').content = n > 0.5 ? "#0e1420" : "#ffffff";
-  document.body.classList.toggle("night", n > 0.5);
-  map.setPaintProperty("veh-label", "text-color", n > 0.5 ? "#fff" : "#16202a");
-  map.setPaintProperty("veh-label", "text-halo-color", n > 0.5 ? "#000" : "#fff");
-  nightExtras(n);
-  return n;
-}
-
-// Punkt relativ zum Fahrzeug: x Meter nach vorn, y Meter nach links
-function offset(pos, angle, x, y) {
-  const c = Math.cos(angle), s = Math.sin(angle), k = 111320 * Math.cos(pos[1] * Math.PI / 180);
-  return [pos[0] + (x * c - y * s) / k, pos[1] + (x * s + y * c) / 110540];
-}
-
-// Ein Wagen als Liste von Teilen: [vorn, links, Länge, Breite, unten, oben, Farbe]
-function carParts(L, W, paint, o) {
-  const parts = [], h = L / 2, w = W / 2;
-  const add = (x, y, l, wd, z0, z1, col) => parts.push([x, y, l, wd, z0, z1, col]);
-  // Räder mit Felgen
-  for (const x of [h * 0.6, -h * 0.6]) for (const side of [-1, 1]) {
-    add(x, side * (w - 0.15), 1.1, 0.4, 0, 0.95, "#111316");
-    add(x, side * (w + 0.06), 0.45, 0.06, 0.28, 0.68, "#c3c8ce");
-  }
-  add(0, 0, L - 0.3, W - 0.3, 0.35, 0.55, "#2b3036");          // Unterboden
-  add(0, 0, L, W, 0.55, 1.05, paint);                           // Schürze
-  add(0, 0, L, W + 0.02, 1.05, 1.22, o.stripe);               // Zierstreifen
-  add(0, 0, L, W, 1.22, 1.55, paint);
-  add(0, 0, L - 0.1, W - 0.1, 1.55, 2.6, o.glass);              // Fensterband
-  const posts = Math.max(3, Math.round(L / 2));
-  for (let i = 0; i <= posts; i++) {                            // Fensterstege
-    const x = -h + 0.12 + i * (L - 0.24) / posts;
-    add(x, 0, 0.16, W, 1.55, 2.6, paint);
-  }
-  for (const x of [h * 0.82, -h * 0.08]) {                      // Türen rechts
-    add(x, -w, 1.3, 0.08, 0.55, 2.55, "#3a4654");
-    add(x, -w - 0.02, 0.07, 0.08, 0.55, 2.55, "#c3c8ce");
-  }
-  add(0, 0, L, W, 2.6, 2.95, paint);                            // Dachkante
-  add(0, 0, L - 0.6, W - 0.5, 2.95, 3.08, o.roof);              // Dach
-  add(-L * 0.18, 0, L * 0.28, W * 0.62, 3.08, 3.38, "#d5d9de"); // Klimaanlage
-  add(L * 0.2, 0, L * 0.12, W * 0.45, 3.08, 3.25, "#aeb5bd");   // Lüfter
-  if (o.front) {
-    add(h, 0, 0.08, W - 0.3, 1.25, 2.55, o.glass);              // Frontscheibe
-    add(h + 0.02, 0, 0.08, W * 0.55, 2.65, 2.9, "#ffb000");     // Zielanzeige
-    add(h + 0.05, 0, 0.2, W, 0.45, 0.75, "#23272d");            // Stoßfänger
-    for (const side of [-1, 1]) {
-      add(h + 0.08, side * w * 0.65, 0.1, 0.45, 0.8, 1.05, o.lit ? "#fffbe0" : "#e8ecef");
-      if (o.bus) add(h + 0.25, side * (w + 0.22), 0.16, 0.22, 1.8, 2.35, "#1b1e23"); // Spiegel
-    }
-  }
-  if (o.back) {
-    add(-h - 0.03, 0, 0.08, W - 0.6, 1.7, 2.45, o.glass);
-    for (const side of [-1, 1]) add(-h - 0.05, side * w * 0.72, 0.1, 0.3, 0.8, 1.35, "#e3262f"); // Rücklichter
-  }
-  if (o.pantograph) {
-    add(0, 0, 1.6, 1.2, 3.08, 3.2, "#3a3f45");
-    add(0, 0, 0.14, 0.14, 3.2, 4.3, "#3a3f45");
-    add(0, 0, 0.18, 1.9, 4.3, 4.4, "#3a3f45");
-  }
-  // Schnittige Nase an den Enden von Fernzügen
-  if (o.nose) for (const [end, on] of [[1, o.front], [-1, o.back]]) if (on) {
-    add(end * (h + 0.8), 0, 1.6, W - 0.3, 0.55, 2.1, paint);
-    add(end * (h + 2.2), 0, 1.4, W - 0.9, 0.55, 1.6, paint);
-    add(end * (h + 3.3), 0, 0.9, W - 1.6, 0.55, 1.2, paint);
-  }
-  return parts;
-}
-
-// Wagenzahl und Wagenlänge je Verkehrsmittel
-function formation(mode) {
-  if (BUS.has(mode)) return { cars: 1, length: 12, width: 2.7 };
-  if (mode === "TRAM") return { cars: 3, length: 9, width: 2.6 };
-  if (mode === "SUBWAY") return { cars: 4, length: 14, width: 2.8 };
-  if (mode === "SUBURBAN") return { cars: 4, length: 17, width: 3 };
-  if (FAR.has(mode)) return { cars: 7, length: 24, width: 3 };
-  return { cars: 3, length: 22, width: 3 };
-}
-
-// Grundriss eines Wagenkastens; taper rundet ein Ende ab (Meter)
-function outline(x0, x1, w, frontTaper = 0, backTaper = 0) {
-  const h = w / 2;
-  const end = (x, t, dir) => t
-    ? [[x - dir * t, h], [x - dir * t * 0.45, h * 0.86], [x - dir * t * 0.12, h * 0.6], [x, h * 0.25]]
-    : [[x, h]];
-  const front = end(x1, frontTaper, 1);            // linke Seite, von hinten nach vorn
-  const back = end(x0, backTaper, -1).reverse();
-  const mirror = pts => pts.map(([x, y]) => [x, -y]).reverse();
-  const ring = [...back, ...front, ...mirror(front), ...mirror(back)];
-  return [...ring, ring[0]];
-}
-const rect = (x, y, l, w) => [[x + l / 2, y + w / 2], [x - l / 2, y + w / 2], [x - l / 2, y - w / 2],
-  [x + l / 2, y - w / 2], [x + l / 2, y + w / 2]];
-
-// Eigene Bahnmodelle: U-Bahn, S-Bahn, Regionalzug (Doppelstock) und Fernzug
-const TRAIN = {
-  ubahn: { doors: 4, height: 3.3, windows: [[1.7, 2.7]], nose: 0.9, skirt: "#3a4048" },
-  sbahn: { doors: 3, height: 3.5, windows: [[1.7, 2.8]], nose: 2.2, skirt: "#3a4048" },
-  regio: { doors: 2, height: 4.3, windows: [[1.35, 2.15], [2.8, 3.6]], nose: 2.4, skirt: "#3a4048" },
-  fern:  { doors: 2, height: 3.7, windows: [[1.9, 2.75]], nose: 7, skirt: "#c9ced5" }
-};
-function trainParts(type, L, W, paint, o) {
-  const m = TRAIN[type], parts = [], h = L / 2, H = m.height;
-  const add = (ring, z0, z1, col) => parts.push([ring, z0, z1, col]);
-  const block = (x, y, l, w, z0, z1, col) => add(rect(x, y, l, w), z0, z1, col);
-  const tf = o.front ? m.nose : 0, tb = o.back ? m.nose : 0;
-  // Schicht des Wagenkastens; weiter oben weicht die Nase zurück, so entsteht die Schräge
-  const shell = (z0, z1, col, extra = 0, slope = 0) =>
-    add(outline(-h + (o.back ? slope : 0), h - (o.front ? slope : 0), W + extra, tf, tb), z0, z1, col);
-  // Drehgestelle mit je zwei Achsen
-  for (const c of [h - 3.6, -h + 3.6]) {
-    block(c, 0, 3.4, W - 0.9, 0.35, 0.7, "#24272c");
-    for (const x of [c - 1.1, c + 1.1]) for (const side of [-1, 1]) {
-      block(x, side * (W / 2 - 0.45), 0.95, 0.25, 0, 0.8, "#0f1113");
-      block(x, side * (W / 2 - 0.3), 0.35, 0.08, 0.25, 0.55, "#8a9098");
-    }
-  }
-  block(0, 0, L * 0.34, W - 0.5, 0.3, 0.8, "#33383f");                    // Unterflurkästen
-  shell(0.8, 1.1, m.skirt);
-  // Seitenwand in Schichten, dazwischen durchgehende Fensterbänder
-  let z = 1.1;
-  m.windows.forEach(([w0, w1], i) => {
-    const slope = m.nose * 0.12 * (i + 1);
-    shell(z, w0, paint, 0, slope * 0.5);
-    shell(w0, w1, o.glass, -0.06, slope);
-    z = w1;
-  });
-  shell(z, H - 0.3, paint, 0, m.nose * 0.32);
-  shell(H - 0.3, H - 0.1, o.roof, -0.25, m.nose * 0.45);
-  shell(H - 0.1, H + 0.05, o.roof, -0.8, m.nose * 0.58);
-  shell(1.3, 1.45, o.stripe, 0.04, m.nose * 0.08);                        // Zierstreifen
-  // Fensterstege
-  const inner0 = -h + tb + 0.6, inner1 = h - tf - 0.6, n = Math.floor((inner1 - inner0) / 2);
-  for (let i = 0; i <= n; i++) {
-    const x = inner0 + i * (inner1 - inner0) / Math.max(1, n);
-    for (const [w0, w1] of m.windows) block(x, 0, 0.14, W, w0, w1, paint);
-  }
-  // Schiebetüren auf beiden Seiten
-  const span = inner1 - inner0;
-  for (let i = 0; i < m.doors; i++) {
-    const x = inner0 + span * (i + 0.5) / m.doors;
-    for (const side of [-1, 1]) {
-      block(x, side * W / 2, 1.5, 0.08, 0.95, m.windows[0][1], "#d9dde2");
-      for (const dx of [-0.35, 0.35]) block(x + dx, side * (W / 2 + 0.03), 0.45, 0.06, 1.5, m.windows[0][1] - 0.15, o.glass);
-    }
-  }
-  // Faltenbalg zum Nachbarwagen
-  if (!o.front) block(h + 0.3, 0, 0.6, W - 0.5, 1.0, H - 0.35, "#2a2e34");
-  // Führerstand: Frontscheibe, Zielanzeige, Lichter
-  for (const [end, on, lamp] of [[1, o.front, o.lit ? "#fffbe0" : "#eef1f4"], [-1, o.back, "#e3262f"]]) {
-    if (!on) continue;
-    const at = d => end * (h - d);
-    block(at(m.nose * 0.55), 0, m.nose * 0.5, W * 0.62, H - 1.55, H - 0.75, "#16222f");
-    block(at(m.nose * 0.55), 0, 0.3, W * 0.5, H - 0.65, H - 0.3, "#ffb000");
-    for (const side of [-1, 1]) block(at(0.15), side * W * 0.14, 0.3, 0.35, 1.05, 1.35, lamp);
-    block(at(-0.15), 0, 0.5, 0.5, 0.55, 0.85, "#23272d");                  // Kupplung
-  }
-  // Dachaufbauten
-  for (const x of [-L * 0.22, L * 0.2]) {
-    block(x, 0, L * 0.2, W * 0.55, H + 0.05, H + 0.32, "#aeb5bd");
-    block(x, 0, L * 0.12, W * 0.3, H + 0.32, H + 0.42, "#848c95");
-  }
-  if (o.pantograph) {                                                     // Scherenstromabnehmer
-    block(0, 0, 1.8, 1.3, H + 0.05, H + 0.2, "#3a3f45");
-    for (const [x, z0] of [[-0.5, 0.2], [-0.15, 0.45], [0.2, 0.7], [-0.15, 0.95]])
-      block(x, 0, 0.45, 0.12, H + z0, H + z0 + 0.25, "#3a3f45");
-    block(-0.3, 0, 0.3, 2, H + 1.2, H + 1.3, "#22262b");
-  }
-  return parts;
-}
-
-function color(seg) {
-  const c = (seg.routeColor || "").replace("#", "");
-  if (/^[0-9a-f]{6}$/i.test(c)) return "#" + c;
-  if (FAR.has(seg.mode)) return "#eef0f3";
-  return FALLBACK[seg.mode] || "#1d5fa8";
-}
-
 async function load() {
-  if (!ready || document.hidden) return;
-  if (controller) controller.abort();
-  if (map.getZoom() < minZoom()) {
-    vehicles.clear();
-    if (!pinned) status("Zoom näher heran, um Fahrzeuge zu sehen.");
-    return;
-  }
-  controller = new AbortController();
-  const c = map.getCenter(), b = map.getBounds();
-  // Bei geneigter Kamera reicht der Blick sehr weit: Ausschnitt begrenzen
-  const south = Math.max(b.getSouth(), c.lat - 0.08 * spread()), north = Math.min(b.getNorth(), c.lat + 0.08 * spread());
-  const west = Math.max(b.getWest(), c.lng - 0.13 * spread()), east = Math.min(b.getEast(), c.lng + 0.13 * spread());
-  const now = Date.now();
-  const q = new URLSearchParams({
-    zoom: map.getZoom().toFixed(1),
-    min: south + "," + east,
-    max: north + "," + west,
-    startTime: new Date(now).toISOString(),
-    endTime: new Date(now + 2 * REFRESH_MS + 30000).toISOString(),
-    precision: "5"
-  });
+  if (busy || !ready) return;
+  busy = true;
+  const area = viewArea();
   try {
-    const res = await fetch(API + "?" + q, { signal: controller.signal });
-    if (!res.ok) throw new Error("HTTP " + res.status);
-    const data = await res.json();
-    const next = new Map();
-    for (const seg of data) {
-      const id = seg.trips[0].tripId;
-      seg.path = decode(seg.polyline, 5);
-      if (seg.path.length < 2) continue;
-      seg.t0 = Date.parse(seg.departure); seg.t1 = Date.parse(seg.arrival);
-      if (!next.has(id)) next.set(id, []);
-      next.get(id).push(seg);
+    let data;
+    if (DEMO) data = demoData(area);
+    else {
+      const res = await fetch(PROXY + "?" + new URLSearchParams(
+        { lat: area.center[1].toFixed(2), lon: area.center[0].toFixed(2), radius: area.radius }));
+      if (res.status === 429) {
+        const wait = Math.max(60, Number(res.headers.get("Retry-After")) || 300);
+        nextFetch = Date.now() + wait * 1000;
+        throw new Error("Kontingent erreicht. Nächster Versuch in " + Math.ceil(wait / 60) + " Min.");
+      }
+      if (!res.ok) throw new Error("Daten nicht abrufbar (HTTP " + res.status + ")");
+      data = await res.json();
     }
-    next.forEach(list => list.sort((x, y) => x.t0 - y.t0));
-    vehicles = next; updated = new Date(); dataVersion++;
-    noteDelays(next, updated);
-    setTimeout(draw);
-  } catch (e) {
-    if (e.name !== "AbortError") status("Daten gerade nicht abrufbar (" + e.message + "). Neuer Versuch folgt.");
-  }
+    receive(data.ac || []);
+    lastArea = area; updated = new Date(); problem = "";
+  } catch (e) { problem = e.message; }
+  busy = false;
+  if (Date.now() >= nextFetch) nextFetch = Date.now() + (DEMO ? 2000 : follow ? 10000 : 30000);
 }
-
-// ---------- 3D-Darstellung mit Three.js ----------
-// Jedes Wagenmodell wird einmal gebaut, zwischengespeichert und danach nur noch bewegt
-const gfx = { scene: null, camera: null, renderer: null, origin: null, unit: 1 };
-const cache = new Map(), groups = new Map(), active = new Map();
-let view = null, lastNight = -1, lastGold = -1;
-const COARSE = matchMedia("(pointer:coarse)").matches;
-
-const zoomScale = () => Math.min(30, Math.max(1, Math.pow(2, 16.3 - map.getZoom())));
-
-// Rechtecke größerer Teile bekommen abgeschrägte Ecken
-function roundRing(ring) {
-  const pts = ring.slice(0, -1);
-  if (pts.length !== 4) return pts;
-  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
-  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
-  const c = Math.min(0.35, (x1 - x0) / 5, (y1 - y0) / 5);
-  if (x1 - x0 < 1.5 || y1 - y0 < 1.5) return pts;
-  return [[x1, y1 - c], [x1 - c, y1], [x0 + c, y1], [x0, y1 - c], [x0, y0 + c], [x0 + c, y0], [x1 - c, y0], [x1, y0 + c]];
-}
-
-// Prisma aus Grundriss und Höhe als Dreiecke anhängen; "sheen" hellt die Oberkante auf
-function prism(out, ring, z0, z1, hex, sheen) {
-  let pts = roundRing(ring);
-  const area = pts.reduce((a, p, i) => { const q = pts[(i + 1) % pts.length]; return a + p[0] * q[1] - q[0] * p[1]; }, 0);
-  if (area < 0) pts = pts.slice().reverse();
-  const c = new THREE.Color(hex), low = c.clone(), high = c.clone();
-  if (sheen) { low.multiplyScalar(0.75); high.lerp(new THREE.Color("#bfe0ff"), 0.45); }
-  const vertex = (p, z, n, col) => { out.pos.push(p[0], p[1], z); out.normal.push(...n); out.color.push(col.r, col.g, col.b); };
-  for (let i = 0; i < pts.length; i++) {
-    const a = pts[i], b = pts[(i + 1) % pts.length];
-    const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, n = [(b[1] - a[1]) / len, (a[0] - b[0]) / len, 0];
-    vertex(a, z0, n, low); vertex(b, z0, n, low); vertex(b, z1, n, high);
-    vertex(a, z0, n, low); vertex(b, z1, n, high); vertex(a, z1, n, high);
-    if (i > 0 && i < pts.length - 1) for (const p of [pts[0], a, b]) vertex(p, z1, [0, 0, 1], high);
-  }
-}
-function geometry(data) {
-  const g = new THREE.BufferGeometry();
-  g.setAttribute("position", new THREE.Float32BufferAttribute(data.pos, 3));
-  g.setAttribute("normal", new THREE.Float32BufferAttribute(data.normal, 3));
-  g.setAttribute("color", new THREE.Float32BufferAttribute(data.color, 3));
-  return g;
-}
-
-function radial(stops) {
-  const c = document.createElement("canvas"); c.width = c.height = 64;
-  const g = c.getContext("2d"), r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-  stops.forEach(([at, col]) => r.addColorStop(at, col));
-  g.fillStyle = r; g.fillRect(0, 0, 64, 64);
-  return new THREE.CanvasTexture(c);
-}
-function beamTexture() {
-  const c = document.createElement("canvas"); c.width = 256; c.height = 128;
-  const g = c.getContext("2d");
-  for (const y of [44, 84]) {                       // zwei weiche Kegel, nach vorn auslaufend
-    for (let i = 0; i < 6; i++) {
-      const r = g.createLinearGradient(0, 0, 256, 0);
-      r.addColorStop(0, "rgba(255,238,180,0.16)"); r.addColorStop(1, "rgba(255,238,180,0)");
-      g.fillStyle = r; g.beginPath(); g.moveTo(0, y - 3); g.lineTo(256, y - 14 - i * 5);
-      g.lineTo(256, y + 14 + i * 5); g.lineTo(0, y + 3); g.fill();
+function receive(list) {
+  const now = Date.now();
+  for (const a of list) {
+    if (typeof a.lat !== "number" || typeof a.lon !== "number" || a.alt_baro === "ground") continue;
+    const feet = typeof a.alt_geom === "number" ? a.alt_geom : typeof a.alt_baro === "number" ? a.alt_baro : null;
+    if (feet === null) continue;
+    const old = planes.get(a.hex);
+    const p = { raw: a, alt: Math.max(0, feet * 0.3048), time: now - (a.seen_pos || 0) * 1000,
+                speed: (a.gs || 0) * 0.514444, track: a.track ?? a.true_heading ?? old?.track ?? 0,
+                climb: (a.baro_rate || a.geom_rate || 0) * 0.00508, shown: old?.shown, offset: null };
+    // Abweichung zur bisherigen Anzeige merken und in wenigen Sekunden ausgleichen
+    if (old?.shown) {
+      const target = estimate(p, now).pos;
+      if (distance(old.shown, target) < 3000) p.offset = [old.shown[0] - target[0], old.shown[1] - target[1], now];
     }
+    planes.set(a.hex, p);
   }
-  return new THREE.CanvasTexture(c);
+  for (const [id, p] of planes) if (now - p.time > 90000) planes.delete(id);
+}
+// Zwischen zwei Meldungen aus Tempo, Kurs und Steigrate weiterrechnen
+function estimate(p, now) {
+  const age = Math.min(60, Math.max(0, (now - p.time) / 1000)), d = p.speed * age;
+  const pos = [p.raw.lon + d * Math.sin(p.track * RAD) / (111320 * Math.cos(p.raw.lat * RAD)),
+               p.raw.lat + d * Math.cos(p.track * RAD) / 110540];
+  if (p.offset) {
+    const rest = Math.max(0, 1 - (now - p.offset[2]) / 3000);
+    pos[0] += p.offset[0] * rest; pos[1] += p.offset[1] * rest;
+  }
+  return { pos, alt: Math.max(0, p.alt + p.climb * age) };
 }
 
-let shared;
-function makeShared() {
-  const flat = (map_, extra) => new THREE.MeshBasicMaterial({ map: map_, transparent: true, depthWrite: false, side: THREE.DoubleSide, ...extra });
-  const wheel = new THREE.CylinderGeometry(0.48, 0.48, 0.36, 14), hub = new THREE.BoxGeometry(0.62, 0.38, 0.1);
-  shared = {
-    paint: new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }),
-    glow: new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }),
-    plane: new THREE.PlaneGeometry(1, 1),
-    shadow: flat(radial([[0, "rgba(0,0,0,0.55)"], [0.55, "rgba(0,0,0,0.35)"], [1, "rgba(0,0,0,0)"]])),
-    beam: flat(beamTexture(), { blending: THREE.AdditiveBlending, opacity: 0 }),
-    wheel, hub, tyre: new THREE.MeshLambertMaterial({ color: "#14161a" }), rim: new THREE.MeshLambertMaterial({ color: "#c3c8ce" })
-  };
+// ---------- Modelle: Teile als [Umriss (x vorn, y links, Meter), unten, oben, Farbe] ----------
+const box = (x, y, l, w) => [[x + l/2, y + w/2], [x - l/2, y + w/2], [x - l/2, y - w/2], [x + l/2, y - w/2], [x + l/2, y + w/2]];
+const poly = pts => [...pts, pts[0]];
+const mirror = pts => poly([...pts, ...pts.slice().reverse().map(([x, y]) => [x, -y])]);
+function airliner(night, big) {
+  const body = "#f3f5f7", wing = "#c5ccd4", paint = "#1f5fbf";
+  const hull = mirror([[-18, .6], [-13, 1.9], [13, 2], [17, 1.5], [19, .6]]);
+  const parts = [
+    [hull, -2, 1.6, body],
+    [mirror([[-12, 1.5], [12, 1.6], [16, .9]]), 1.6, 2.2, body],
+    [mirror([[-13, 2.05], [13, 2.08]]), -.3, .3, night ? "#ffd98a" : "#33465c"],
+    [box(16.3, 0, 1.6, 2.8), .9, 2.25, "#17232f"],
+    [poly([[5, 1.8], [-6, 17], [-9, 17], [-3.5, 1.8], [-3.5, -1.8], [-9, -17], [-6, -17], [5, -1.8]]), -1, -.4, wing],
+    [poly([[-13, 1], [-18, 6.5], [-20, 6.5], [-17.5, .8], [-17.5, -.8], [-20, -6.5], [-18, -6.5], [-13, -1]]), 0, .5, wing]
+  ];
+  // Seitenleitwerk, nach oben hin nach hinten versetzt
+  for (let i = 0; i < 6; i++) parts.push([box(-14.5 - i * .9, 0, 5.5 - i * .5, .5), 1.6 + i * 1.1, 2.7 + i * 1.1, paint]);
+  for (const y of big ? [6, -6, 11, -11] : [6.5, -6.5]) {
+    const x = 1 - (Math.abs(y) - 6) * .7;
+    parts.push([box(x, y, 4.6, 2.3), -3, -1, paint], [box(x + 2.4, y, .4, 1.7), -2.7, -1.3, "#1b222b"]);
+  }
+  return { parts, span: 17, nose: 19, tail: -18 };
 }
-
-// Zusammengebautes Modell eines Wagens (ohne drehende Räder)
-function carModel(spec) {
-  const key = JSON.stringify(spec);
-  let m = cache.get(key);
-  if (m) return m;
-  const { type, length, width, paint, night, first, last, live, detailed, bus, far, pantograph } = spec;
-  const glass = night ? "#ffd98a" : "#24394f", roof = live ? "#e4e7eb" : "#8b939c";
-  let parts;
-  if (!detailed) {
-    const body = rect(0, 0, length, width);
-    parts = [[body, 0.4, 2.0, far ? "#1f3a6e" : paint], [body, 2.0, 2.7, glass], [body, 2.7, 3.2, live ? paint : "#9aa3ab"]];
-  } else if (type) {
-    parts = trainParts(type, length, width, paint, { glass, roof, lit: night, front: first, back: last,
-      stripe: type === "fern" ? "#1f3a6e" : "#f4f5f7", pantograph });
-  } else {
-    parts = carParts(length, width, paint, { bus, glass, stripe: "#f4f5f7", lit: night, front: first, back: last, roof, pantograph })
-      .filter(p => !(p[5] <= 0.95 && (p[6] === "#111316" || (p[6] === "#c3c8ce" && p[4] === 0.28))))   // Räder kommen als Zylinder
-      .map(([x, y, l, w, z0, z1, col]) => [rect(x, y, l, w), z0, z1, col]);
+function light(night) {
+  const parts = [
+    [mirror([[-7, .2], [-2, .9], [3, 1], [4.5, .6]]), -1, .8, "#f3f5f7"],
+    [box(1.2, 0, 2.6, 1.9), .2, 1.2, night ? "#ffd98a" : "#2b3d52"],
+    [box(.6, 0, 1.9, 15), 1.2, 1.5, "#d63a2f"],
+    [box(-6.4, 0, 1.3, 5.2), 0, .25, "#d63a2f"],
+    [box(-6.6, 0, 1.4, .25), .2, 2.4, "#d63a2f"],
+    [box(4.8, 0, .2, 3.4), -.2, .1, "#2a2f36"],
+    [box(2, 1.3, .6, .25), -2, -1, "#1b1f24"], [box(2, -1.3, .6, .25), -2, -1, "#1b1f24"]
+  ];
+  return { parts, span: 7.5, nose: 4.8, tail: -7 };
+}
+function heli(night, now) {
+  const parts = [
+    [mirror([[-2, .7], [0, 1.4], [3, 1.3], [4.5, .5]]), -1.5, 1.2, "#e8b21e"],
+    [box(3.2, 0, 1.8, 2.2), -.2, 1, night ? "#ffd98a" : "#2b3d52"],
+    [box(-5.5, 0, 7.5, .6), -.1, .6, "#e8b21e"],
+    [box(-9.2, 0, 1, .2), -.6, 2.4, "#c4262e"],
+    [box(0, 0, .5, .5), 1.2, 2.2, "#3a3f45"],
+    [box(.5, 1.5, 6, .25), -2.6, -2.2, "#2a2f36"], [box(.5, -1.5, 6, .25), -2.6, -2.2, "#2a2f36"]
+  ];
+  for (const turn of [0, Math.PI / 2]) {              // drehender Rotor
+    const a = now / 130 + turn, c = Math.cos(a), s = Math.sin(a);
+    parts.push([box(0, 0, 13, .45).map(([x, y]) => [x * c - y * s, x * s + y * c]), 2.2, 2.4, "#262b31"]);
   }
-  const lights = new Set(["#fffbe0", "#e3262f", "#ffb000", "#ffd98a"]);
-  const solid = { pos: [], normal: [], color: [] }, glow = { pos: [], normal: [], color: [] };
-  for (const [ring, z0, z1, col] of parts) {
-    if (lights.has(col) && col !== paint) prism(glow, ring, z0, z1, col);
-    else prism(solid, ring, z0, z1, col, col === glass);
+  return { parts, span: 2, nose: 4.5, tail: -9 };
+}
+function model(p, night, now) {
+  const cat = p.raw.category || "";
+  const m = cat === "A7" ? heli(night, now) : cat === "A1" || cat.startsWith("B") ? light(night) : airliner(night, cat === "A5");
+  m.scale = cat === "A5" ? 1.3 : cat === "A1" || cat === "A7" || cat.startsWith("B") ? 1.6 : cat === "A2" ? .75 : 1;
+  if (night) {                                        // Positionslichter und Blinklicht
+    const lamp = (x, y, col, z = -.5) => m.parts.push([box(x, y, 1.4, 1.4), z, z + 1.4, col]);
+    lamp(-2, m.span, "#ff2a2a"); lamp(-2, -m.span, "#2aff6a"); lamp(m.tail, 0, "#ffffff", .5);
+    if (now % 1200 < 180) lamp(0, 0, "#ff3b30", 3);
   }
-  m = { solid: geometry(solid), glow: glow.pos.length ? geometry(glow) : null };
-  if (cache.size > 400) { cache.forEach(v => { v.solid.dispose(); v.glow?.dispose(); }); cache.clear(); }
-  cache.set(key, m);
   return m;
 }
 
-function carGroup(spec, wheels) {
-  const g = new THREE.Group(), m = carModel(spec);
-  g.add(new THREE.Mesh(m.solid, shared.paint));
-  if (m.glow) g.add(new THREE.Mesh(m.glow, shared.glow));
-  const flat = (material, x, l, w, z) => {
-    const p = new THREE.Mesh(shared.plane, material);
-    p.scale.set(l, w, 1); p.position.set(x, 0, z); g.add(p);
-  };
-  flat(shared.shadow, -0.6, spec.length * 1.25, spec.width * 1.9, 0.03);
-  if (spec.first && spec.night) flat(shared.beam, spec.length / 2 + 10, 20, 10, 0.06);
-  g.userData.wheels = [];
-  if (wheels) for (const x of [spec.length * 0.3, -spec.length * 0.3]) for (const side of [-1, 1]) {
-    const w = new THREE.Group(), tyre = new THREE.Mesh(shared.wheel, shared.tyre), hub = new THREE.Mesh(shared.hub, shared.rim);
-    w.add(tyre, hub);                                  // Achse liegt in y-Richtung
-    w.position.set(x, side * (spec.width / 2 - 0.1), 0.48);
-    g.add(w); g.userData.wheels.push(w);
+// ---------- Zeichnen ----------
+const metersPerPixel = lat => 156543.03 * Math.cos(lat * RAD) / Math.pow(2, map.getZoom()) / 2;
+function place(pos, track, x, y) {
+  const s = Math.sin(track * RAD), c = Math.cos(track * RAD);
+  return [pos[0] + (x * s - y * c) / (111320 * Math.cos(pos[1] * RAD)), pos[1] + (x * c + y * s) / 110540];
+}
+function sunElevation(date, lat, lon) {
+  const d = date / 86400000 - 10957.5, g = (357.529 + 0.98560028 * d) * RAD;
+  const L = (280.459 + 0.98564736 * d + 1.915 * Math.sin(g) + 0.020 * Math.sin(2 * g)) * RAD;
+  const e = (23.439 - 0.00000036 * d) * RAD;
+  const dec = Math.asin(Math.sin(e) * Math.sin(L)), ra = Math.atan2(Math.cos(e) * Math.sin(L), Math.cos(L));
+  const H = (280.46061837 + 360.98564736629 * d + lon) * RAD - ra;
+  return Math.asin(Math.sin(lat * RAD) * Math.sin(dec) + Math.cos(lat * RAD) * Math.cos(dec) * Math.cos(H)) / RAD;
+}
+let labels = [];
+function applyNight() {
+  const mode = $("daytime").value, c = map.getCenter();
+  const n = mode !== "auto" ? +(mode === "night")
+    : Math.round(50 * Math.min(1, Math.max(0, (-0.83 - sunElevation(Date.now(), c.lat, c.lng)) / 5.2))) / 50;
+  if (n === lastNight) return n;
+  lastNight = n;
+  map.setPaintProperty("night", "background-opacity", 0.8 * n);
+  document.body.classList.toggle("night", n > 0.5);
+  for (const l of [...labels, { id: "names", color: "#16202a", halo: "#fff" }]) {
+    map.setPaintProperty(l.id, "text-color", n > 0.5 ? "#e8eef7" : l.color);
+    map.setPaintProperty(l.id, "text-halo-color", n > 0.5 ? "#050d22" : l.halo);
   }
-  return g;
-}
-
-const modelLayer = {
-  id: "models", type: "custom", renderingMode: "3d",
-  onAdd(m, gl) {
-    gfx.scene = new THREE.Scene();
-    gfx.camera = new THREE.Camera();
-    gfx.hemi = new THREE.HemisphereLight("#ffffff", "#77808c", 0.75);
-    gfx.sun = new THREE.DirectionalLight("#ffffff", 0.55);
-    gfx.sun.position.set(-0.4, -0.6, 0.7);
-    gfx.hemi.position.set(0, 0, 1);
-    gfx.scene.add(gfx.hemi, gfx.sun);
-    makeShared();
-    gfx.renderer = new THREE.WebGLRenderer({ canvas: m.getCanvas(), context: gl, antialias: true });
-    gfx.renderer.autoClear = false;
-    setOrigin();
-  },
-  render(gl, matrix) {
-    const o = gfx.origin, s = gfx.unit;
-    const local = new THREE.Matrix4().makeTranslation(o.x, o.y, 0).scale(new THREE.Vector3(s, -s, s));
-    gfx.camera.projectionMatrix = new THREE.Matrix4().fromArray(matrix).multiply(local);
-    gfx.renderer.resetState();
-    gfx.renderer.render(gfx.scene, gfx.camera);
-  }
-};
-function setOrigin() {
-  const c = map.getCenter();
-  if (gfx.origin && meters(gfx.lngLat, [c.lng, c.lat]) < 3000) return;
-  gfx.lngLat = [c.lng, c.lat];
-  gfx.origin = maplibregl.MercatorCoordinate.fromLngLat(c);
-  gfx.unit = gfx.origin.meterInMercatorCoordinateUnits();
-}
-
-// Welche Fahrzeuge sind gerade zu zeigen? Läuft zweimal pro Sekunde
-function draw() {
-  if (!ready) return;
-  const now = Date.now(), zoom = map.getZoom();
-  const night = applyNight();
-  applyDusk();
-  const filter = $("line").value.trim().toLowerCase();
-  const b = map.getBounds(), c = map.getCenter();
-  view = new maplibregl.LngLatBounds(
-    [Math.max(b.getWest(), c.lng - 0.06 * spread()), Math.max(b.getSouth(), c.lat - 0.04 * spread())],
-    [Math.min(b.getEast(), c.lng + 0.06 * spread()), Math.min(b.getNorth(), c.lat + 0.04 * spread())]);
-  active.clear();
-  let live = 0;
-  const entries = new Map(zoom >= minZoom() ? vehicles : []);
-  if (pinned) entries.set(pinned.id, pinned.segs);
-  if (ride) entries.set(ride.id, ride.segs);
-  entries.forEach((list, id) => {
-    const own = ride?.id === id, chosen = own || pinned?.id === id;
-    const seg = own ? rideSegment(now) : chosen ? pinSegment() : list.find(s => s.t1 >= now);
-    if (!seg || (!chosen && seg.t0 - now > 60000)) return;
-    const bus = BUS.has(seg.mode), kind = KIND[seg.mode];
-    if (!kind || (!chosen && !lineFocus && !$("k-" + kind).checked)) return;
-    if (!lineFocus && zoom < MIN_ZOOM && kind !== "train" && kind !== "sbahn") return;
-    const name = seg.trips[0].displayName || "?";
-    if (chosen) { /* die gewählte Fahrt immer zeigen */ }
-    else if (lineFocus ? name !== lineFocus.name || kind !== KIND[lineFocus.mode]
-                  : filter && name.toLowerCase().replace(/^bus\s*/, "") !== filter) return;
-    if (seg.len === undefined) seg.len = pathLength(seg.path);
-    active.set(id, { seg, name, kind, bus, f: formation(seg.mode), night: night > 0.3 });
-    if (seg.realTime) live++;
-  });
-  for (const id of [...shown.keys()]) if (!active.has(id)) shown.delete(id);
-  step(true);
-  const labels = [];
-  for (const [id, a] of active) if (view.contains(shown.get(id).pos)) labels.push({ type: "Feature",
-    geometry: { type: "Point", coordinates: shown.get(id).pos }, properties: { part: "label", name: a.name } });
-  map.getSource("vehicles").setData({ type: "FeatureCollection", features: labels });
-  followInfo();
-  if (updated && zoom >= minZoom()) status(shown.size + " Fahrzeuge, davon " + live +
-    " mit Echtzeit. Stand " + updated.toLocaleTimeString("de-DE") + ". Graues Dach: nur Fahrplan.");
-}
-
-// Positionen und Modelle für ein Einzelbild setzen; gibt die größte Bewegung in Pixeln zurück
-function step(force) {
-  const now = Date.now(), k = zoomScale(), zoom = map.getZoom();
-  setOrigin();
-  const detailed = k <= 2, wheels = zoom >= 16.8;
-  const mpp = 78271.5 * Math.cos(map.getCenter().lat * Math.PI / 180) / Math.pow(2, zoom);
-  const used = new Set();
-  let moved = 0;
-  for (const [id, a] of active) {
-    const { seg, f, kind, bus } = a;
-    const dist = smoothDistance(id, seg, seg.len * progress(seg, ride?.id === id ? now - ride.offset : now), now);
-    const head = along(seg.path, dist), pos = head.pos, old = shown.get(id);
-    const prev = old?.drawn || pos;
-    moved = Math.max(moved, meters(prev, pos) / mpp);
-    const entry = { seg, name: a.name, pos, drawn: force ? pos : prev, cars: [] };
-    shown.set(id, entry);
-    motion.get(id).pos = pos;
-    if (pinned?.id === id) pinned.marker.setLngLat(pos);
-    const chosen = pinned?.id === id || ride?.id === id;
-    if (!chosen && !view.contains(pos)) continue;
-    const type = kind === "ubahn" ? "ubahn" : kind === "sbahn" ? "sbahn"
-      : kind === "train" ? (FAR.has(seg.mode) ? "fern" : "regio") : null;
-    const paint = color(seg);
-    for (let i = 0; i < f.cars; i++) {
-      const car = i ? along(seg.path, dist - i * (f.length + 0.6) * k) : head;
-      const spec = { type: detailed ? type : null, length: f.length, width: f.width, paint, night: a.night,
-        first: i === 0, last: i === f.cars - 1, live: seg.realTime, detailed, bus, far: FAR.has(seg.mode),
-        pantograph: (kind === "tram" && i === 1) || (detailed && (type === "sbahn" || type === "regio" || type === "fern") && i === Math.min(1, f.cars - 1)) };
-      const spin = detailed && wheels && !type, key = id + "#" + i, stamp = JSON.stringify(spec) + spin;
-      let g = groups.get(key);
-      if (!g || g.userData.stamp !== stamp) {
-        if (g) gfx.scene.remove(g);
-        g = carGroup(spec, spin); g.userData.stamp = stamp; groups.set(key, g); gfx.scene.add(g);
-      }
-      const m = maplibregl.MercatorCoordinate.fromLngLat(car.pos);
-      g.position.set((m.x - gfx.origin.x) / gfx.unit, -(m.y - gfx.origin.y) / gfx.unit, 0);
-      g.rotation.z = car.angle;
-      g.scale.setScalar(k);
-      for (const w of g.userData.wheels) w.rotation.y = (dist / (0.48 * k)) % (2 * Math.PI);
-      used.add(key); entry.cars.push({ pos: car.pos, length: f.length * k });
-    }
-  }
-  for (const [key, g] of groups) if (!used.has(key)) { gfx.scene.remove(g); groups.delete(key); }
-  return moved;
-}
-
-// Bildschleife: passt ihre Rate an das Gerät an und ruht, wenn sich nichts sichtbar bewegt
-let lastFrame = 0, lastTick = 0, load60 = 16;
-function animate(t) {
-  requestAnimationFrame(animate);
-  load60 = load60 * 0.95 + Math.min(200, t - lastTick) * 0.05; lastTick = t;
-  const interval = Math.min(150, Math.max(COARSE ? 50 : 33, load60 > 25 ? load60 * 2 : 0));
-  if (!ready || document.hidden || t - lastFrame < interval) return;
-  lastFrame = t;
-  const moved = step(false);
-  followCamera();
-  if (moved > 0.4) { for (const v of shown.values()) v.drawn = v.pos; map.triggerRepaint(); }
-}
-
-// Fahrzeug unter dem Finger oder Mauszeiger
-function pick(point) {
-  const mpp = 78271.5 * Math.cos(map.getCenter().lat * Math.PI / 180) / Math.pow(2, map.getZoom());
-  let best = null, gap = Infinity;
-  for (const [id, v] of shown) for (const car of v.cars) {
-    const q = map.project(car.pos), d = Math.hypot(q.x - point.x, q.y - point.y);
-    if (d < Math.max(24, car.length / mpp / 2) && d < gap) { best = id; gap = d; }
-  }
-  return best;
-}
-
-// ---------- Licht, Dämmerung, Straßenlicht, Fenster ----------
-function applyDusk() {
-  const c = map.getCenter(), mode = $("daytime").value;
-  const el = sunElevation(Date.now(), c.lat, c.lng);
-  const gold = mode === "auto" ? Math.round(20 * Math.max(0, 1 - Math.abs(el - 1) / 7)) / 20 : 0;
-  const key = gold + "/" + lastNight;
-  if (key === lastGold) return;
-  lastGold = key;
-  map.setPaintProperty("dusk", "background-opacity", 0.18 * gold);
-  const n = Math.max(0, lastNight);
-  gfx.sun.color.set("#ffffff").lerp(new THREE.Color("#ffab5e"), gold);
-  gfx.sun.intensity = 0.55 * (1 - 0.8 * n);
-  gfx.hemi.color.set("#ffffff").lerp(new THREE.Color("#ffd2a8"), gold).lerp(new THREE.Color("#8ea6d8"), n);
-  gfx.hemi.intensity = 0.75 - 0.2 * n;
-  shared.beam.opacity = n;
-  if (map.getLayer("street-glow")) {
-    map.setPaintProperty("street-night", "line-opacity", n);
-    map.setPaintProperty("street-glow", "line-opacity", 0.3 * n);
-  }
-}
-function addEnvironment() {
-  map.addLayer({ id: "dusk", type: "background", paint: { "background-color": "#ff8a3d", "background-opacity": 0 } });
-  map.addLayer({ id: "night", type: "background", paint: { "background-color": "#040a16", "background-opacity": 0 } });
-  // Hauptstraßen leuchten nachts
-  const road = map.getStyle().layers.find(l => l.type === "line" && l["source-layer"] === "transportation");
-  // Alle Straßen nachts im Blaugrau des Entwurfs, damit das Netz erkennbar bleibt
-  if (road) map.addLayer({ id: "street-night", type: "line", source: road.source, "source-layer": "transportation",
-    filter: ["match", ["get", "class"], ["motorway", "trunk", "primary", "secondary", "tertiary", "minor", "service"], true, false],
-    layout: { "line-cap": "round", "line-join": "round" },
-    paint: { "line-color": "#263247", "line-opacity": 0,
-             "line-width": ["interpolate", ["linear"], ["zoom"], 11, 1, 14, 2.5, 17, 9] } });
-  if (road) map.addLayer({ id: "street-glow", type: "line", source: road.source, "source-layer": "transportation",
-    filter: ["match", ["get", "class"], ["motorway", "trunk", "primary", "secondary", "tertiary"], true, false],
-    layout: { "line-cap": "round", "line-join": "round" },
-    paint: { "line-color": "#ffb45a", "line-opacity": 0, "line-blur": 4,
-             "line-width": ["interpolate", ["linear"], ["zoom"], 11, 2, 17, 12] } });
-  // Muster für Gebäude mit wenigen, vereinzelt beleuchteten Fenstern
-  const size = 96, c = document.createElement("canvas"); c.width = c.height = size;
-  const g = c.getContext("2d"); g.fillStyle = "#222f4a"; g.fillRect(0, 0, size, size);
-  for (let y = 4; y < size; y += 12) for (let x = 4; x < size; x += 12) {
-    const r = Math.abs(Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1;
-    g.fillStyle = r > 0.78 ? "#ffd27a" : r > 0.7 ? "#8c7a58" : "#1b2740";
-    g.fillRect(x, y, 3, 4);
-  }
-  map.addImage("windows", g.getImageData(0, 0, size, size));
-}
-
-// ---------- Tagesfarben "Schiefer": kühl, mit klaren Kanten ----------
-function softenMap() {
-  const set = (id, key, value) => { try { map.setPaintProperty(id, key, value); } catch (e) { /* Ebene kennt das nicht */ } };
-  for (const l of map.getStyle().layers) {
-    const src = l["source-layer"] || "", id = l.id;
-    if (l.type === "background") set(id, "background-color", "#e3e7ec");
-    else if (l.type === "raster") { set(id, "raster-opacity", 0.3); set(id, "raster-saturation", -0.6); }
-    else if (l.type === "fill") {
-      if (l.paint?.["fill-pattern"]) continue;
-      const color = src === "water" ? "#9fc3dc"
-        : src === "park" ? "#bfdcc0"
-        : src === "landcover" ? (/wood|forest/.test(id) ? "#b2d2b7" : /sand/.test(id) ? "#e4e0d2" : /ice/.test(id) ? "#eef3f6" : "#c6dec5")
-        : src === "landuse" ? (/pitch|track|cemetery/.test(id) ? "#c2dbc3" : /residential/.test(id) ? "#dee2e8" : "#d6dbe3")
-        : src === "building" ? "#c9d0d9"
-        : src === "transportation" || src === "aeroway" ? "#d8dde4" : null;
-      if (!color) continue;
-      set(id, "fill-color", color);
-      if (src === "building") set(id, "fill-outline-color", "#aab3c0");
-    } else if (l.type === "line") {
-      const color = src === "water" || src === "waterway" ? "#9fc3dc"
-        : src === "park" ? "#a6caa9"
-        : src === "boundary" ? "#969daf"
-        : src === "aeroway" ? "#c3c9d3"
-        : src !== "transportation" ? null
-        : /rail|hatching/.test(id) ? "#7d8796"
-        : /casing/.test(id) ? (/motorway|trunk|primary/.test(id) ? "#8793a5" : /secondary|tertiary|link/.test(id) ? "#9ea8b8" : "#b9c1cc")
-        : /path|pedestrian/.test(id) ? "#c6ced8" : "#ffffff";
-      if (color) set(id, "line-color", color);
-    } else if (l.type === "fill-extrusion") set(id, "fill-extrusion-color", "#c3cad4");
-    else if (l.type === "symbol") {
-      set(id, "text-color", src === "place" ? "#2f3a4a" : /water/.test(src) ? "#3f6d8a" : "#55606f");
-      set(id, "text-halo-color", "#f4f6f9");
-      if (src === "poi" || /shield/.test(id)) set(id, "icon-opacity", 0.65);
-    }
-  }
-}
-
-map.on("load", () => {
-  softenMap();
-  map.addSource("vehicles", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
-  addEnvironment();
-  map.addLayer(modelLayer);
-  // Liniennummer über jedem Fahrzeug
-  map.addLayer({ id: "veh-label", type: "symbol", source: "vehicles", minzoom: 13,
-    filter: ["==", ["get", "part"], "label"],
-    layout: { "text-field": ["get", "name"], "text-font": ["Noto Sans Bold"], "text-size": 12,
-              "text-offset": [0, -1.6] },
-    paint: { "text-color": "#16202a", "text-halo-color": "#fff", "text-halo-width": 2 } });
-  initExtras();
-  initBuildings();
-  ready = true;
-  load();
-  setInterval(load, REFRESH_MS);
-  setInterval(() => { if (!document.hidden) draw(); }, 500);
-  requestAnimationFrame(animate);
-});
-
-let timer;
-map.on("moveend", e => { if (e.follow) return; clearTimeout(timer); timer = setTimeout(load, 800); });
-document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
-$("toggle").onclick = () => {
-  const closed = $("panel").classList.toggle("closed");
-  $("toggle").setAttribute("aria-expanded", String(!closed));
-};
-$("kinds").onchange = () => { load(); };
-$("daytime").onchange = () => { if (ready) draw(); };
-$("city").onchange = e => {
-  if (e.target.value) map.jumpTo({ center: e.target.value.split(",").map(Number), zoom: 17 });
-};
-$("locate").onclick = () => {
-  stopFollow();
-  $("panel").classList.add("closed");
-  // Ein zweiter Druck während der Verfolgung würde sie abschalten
-  if (!locator._watchState || !locator._watchState.startsWith("ACTIVE")) locator.trigger();
-};
-
-// ---------- Haltestellen, Abfahrten, Linienverlauf und Routen ----------
-const BASE = "https://api.transitous.org/api/";
-const EMPTY = { type: "FeatureCollection", features: [] };
-let sheetSeq = 0, stopSeq = 0, stopTimer, poiLayers = [];
-const places = { from: null, to: null };
-
-async function api(path, params) {
-  const res = await fetch(BASE + path + "?" + new URLSearchParams(params));
-  if (!res.ok) throw new Error("HTTP " + res.status);
-  return res.json();
-}
-function el(tag, text, cls) {
-  const n = document.createElement(tag);
-  if (text !== undefined) n.textContent = text;
-  if (cls) n.className = cls;
   return n;
 }
-const clock = s => new Date(s).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
-const delayText = (actual, planned) => {
-  if (!actual || !planned) return "";
-  const d = Math.round((Date.parse(actual) - Date.parse(planned)) / 60000);
-  return d ? (d > 0 ? " +" : " ") + d : "";
-};
-const lineColor = o => {
-  const c = (o.routeColor || "").replace("#", "");
-  return /^[0-9a-f]{6}$/i.test(c) ? "#" + c : FALLBACK[o.mode] || "#1d5fa8";
-};
-function badge(o) {
-  const b = el("span", o.displayName || o.routeShortName || "?", "badge");
-  b.style.background = lineColor(o);
-  const t = (o.routeTextColor || "").replace("#", "");
-  b.style.color = /^[0-9a-f]{6}$/i.test(t) ? "#" + t : "#fff";
-  return b;
-}
-
-// Seitenfenster: gibt eine Funktion zurück, die meldet, ob der Inhalt noch aktuell ist
-function openSheet(title) {
-  sheetRefresh = null;
-  lineFocus = null;
-  clearPinned();
-  const seq = ++sheetSeq;
-  $("sheet-title").replaceChildren(title);
-  $("sheet-body").replaceChildren(el("p", "Wird geladen …"));
-  $("sheet").hidden = false;
-  document.body.classList.add("sheet-open");
-  document.body.classList.remove("sheet-min");
-  $("panel").classList.add("closed");
-  clearHits();
-  document.body.classList.remove("planning");
-  return () => seq === sheetSeq;
-}
-function closeSheet() {
-  sheetRefresh = null;
-  lineFocus = null;
-  clearPinned();
-  load();
-  sheetSeq++;
-  $("sheet").hidden = true;
-  document.body.classList.remove("sheet-open", "planning", "sheet-min");
-  drawPath([], []);
-}
-const failed = e => $("sheet-body").replaceChildren(el("p", "Abruf fehlgeschlagen (" + e.message + "). Bitte erneut versuchen."));
-
-// Linien und Halte auf der Karte zeichnen
-let pathBounds = null;
-function drawPath(legs, stops, fit) {
+function draw() {
+  if (!ready || document.hidden) return;
+  const now = Date.now(), night = applyNight() > 0.3, filter = $("search").value.trim().toUpperCase();
   const features = [];
-  const bounds = new maplibregl.LngLatBounds();
-  for (const l of legs) {
-    const coords = l.legGeometry ? decode(l.legGeometry.points, l.legGeometry.precision ?? 6)
-                                 : [[l.from.lon, l.from.lat], [l.to.lon, l.to.lat]];
-    coords.forEach(c => bounds.extend(c));
-    features.push({ type: "Feature", geometry: { type: "LineString", coordinates: coords },
-      properties: { walk: l.mode === "WALK", color: l.mode === "WALK" ? "#6b7785" : lineColor(l) } });
+  let count = 0;
+  const add = (ring, props) => features.push({ type: "Feature", properties: props,
+    geometry: { type: "Polygon", coordinates: [ring] } });
+  for (const [id, p] of planes) {
+    if (now - p.time > 90000) { planes.delete(id); continue; }
+    const name = (p.raw.flight || p.raw.r || id).trim();
+    const e = estimate(p, now);
+    p.shown = e.pos; p.height = e.alt;
+    if (filter && !name.toUpperCase().startsWith(filter)) continue;
+    count++;
+    const mpp = metersPerPixel(e.pos[1]), m = model(p, night, now);
+    const k = Math.max(1, 46 * mpp / 37) * m.scale;
+    // Höhe gestaucht, damit das Flugzeug bei jedem Zoom im Bild bleibt (13 km = 220 Pixel)
+    const lift = e.alt / 13000 * 220 * mpp + 3 * k;
+    const on = (ring) => ring.map(([x, y]) => place(e.pos, p.track, x * k, y * k));
+    for (const [ring, z0, z1, color] of m.parts)
+      add(on(ring), { id, part: "model", base: Math.max(0, lift + z0 * k), height: Math.max(1, lift + z1 * k), color });
+    // Schatten und Lot zeigen, wo das Flugzeug über dem Boden steht
+    add(on(m.parts[0][0]), { id, part: "shadow" });
+    if (m.parts.length > 3) add(on(m.parts[4][0]), { id, part: "shadow" });
+    add(box(0, 0, .8 * mpp, .8 * mpp).map(([x, y]) => place(e.pos, 0, x, y)),
+      { id, part: "model", base: 0, height: Math.max(1, lift - 3 * k), color: night ? "#6f87b0" : "#7b8794" });
+    features.push({ type: "Feature", geometry: { type: "Point", coordinates: e.pos },
+      properties: { id, part: "label", name: name + "\n" + Math.round(e.alt / 10) * 10 + " m" } });
   }
-  for (const s of stops) features.push({ type: "Feature",
-    geometry: { type: "Point", coordinates: [s.lon, s.lat] }, properties: { name: s.name, color: s.color, major: s.major !== false && !s.minor } });
-  map.getSource("path").setData({ type: "FeatureCollection", features });
-  pathBounds = bounds.isEmpty() ? null : bounds;
-  if (fit) fitPath();
-}
-function fitPath() {
-  if (!pathBounds) return;
-    const small = matchMedia("(max-width:600px)").matches;
-    map.fitBounds(pathBounds, { maxZoom: 16, pitch: 30, duration: 700,
-      // Die Strecke in den freien Bereich über dem Blatt legen
-      padding: small ? { top: 100, left: 30, right: 30, bottom: Math.min($("sheet").hidden ? 40 : $("sheet").offsetHeight + 60, innerHeight - 170) }
-                     : { top: 130, left: 430, right: 80, bottom: 60 } });
+  map.getSource("planes").setData({ type: "FeatureCollection", features });
+  followStep(now);
+  status((DEMO ? "DEMO: erfundene Flugzeuge. Trage in index.html deine PROXY-Adresse ein.\n" : "") +
+    count + " Flugzeuge" + (updated ? ", abgerufen " + updated.toLocaleTimeString("de-DE") : "") +
+    (problem ? "\n" + problem : "") + (now - lastInput > 1200000 ? "\nPausiert. Tippe auf die Karte." : ""));
 }
 
-// ---------- Blatt auf dem Handy kleiner ziehen (es verschwindet dabei nicht) ----------
-function setSheetSize(min) {
-  if (document.body.classList.contains("sheet-min") === min) return;
-  document.body.classList.toggle("sheet-min", min);
-  setTimeout(fitPath, 250); // Strecke in die neue freie Fläche rücken
-}
-{
-  const sheet = $("sheet"), grab = $("grab"), zones = [grab, sheet.querySelector("header")];
-  let drag = null;
-  const active = () => matchMedia("(max-width:600px)").matches && !document.body.classList.contains("following");
-  const end = e => {
-    if (!drag) return;
-    const dy = e.clientY - drag.y, min = document.body.classList.contains("sheet-min");
-    sheet.classList.remove("dragging");
-    sheet.style.height = "";
-    if (Math.abs(dy) > 40) setSheetSize(dy > 0);
-    else if (Math.abs(dy) < 6 && (drag.zone === grab || min)) setSheetSize(!min); // Antippen
-    drag = null;
-  };
-  for (const zone of zones) {
-    zone.addEventListener("pointerdown", e => {
-      if (!active() || e.target.closest("button")) return;
-      drag = { y: e.clientY, height: sheet.offsetHeight, zone };
-      zone.setPointerCapture(e.pointerId);
-    });
-    zone.addEventListener("pointermove", e => {
-      if (!drag) return;
-      const full = innerHeight * (document.body.classList.contains("planning") ? 0.68 : 0.48);
-      sheet.classList.add("dragging");
-      sheet.style.height = Math.min(full, Math.max(190, drag.height - (e.clientY - drag.y))) + "px";
-    });
-    zone.addEventListener("pointerup", end);
-    zone.addEventListener("pointercancel", end);
-  }
-  grab.addEventListener("keydown", e => {
-    if (e.key !== "Enter" && e.key !== " ") return;
-    e.preventDefault();
-    setSheetSize(!document.body.classList.contains("sheet-min"));
-  });
-}
-
-// ---------- Ausgewählte Fahrt: das Fahrzeug aus den Fahrtdaten selbst berechnen ----------
-// Die Kartenabfrage liefert nur den Ausschnitt; so ist der gewählte Zug immer zu sehen
-let pinned = null;
-function tripSegments(legs, tripId, name) {
-  const segs = [];
-  for (const leg of legs) {
-    const stops = [leg.from, ...(leg.intermediateStops || []), leg.to];
-    const line = leg.legGeometry ? decode(leg.legGeometry.points, leg.legGeometry.precision ?? 6)
-                                 : stops.map(s => [s.lon, s.lat]);
-    let at = 0;
-    // Nächstgelegener Streckenpunkt, immer hinter dem vorherigen
-    const nearest = s => {
-      let best = at, gap = Infinity;
-      for (let i = at; i < line.length; i++) {
-        const d = meters(line[i], [s.lon, s.lat]);
-        if (d < gap) { gap = d; best = i; }
-        if (gap < 150 && d > gap + 1000) break;
-      }
-      return best;
-    };
-    at = nearest(stops[0]);
-    for (let i = 1; i < stops.length; i++) {
-      const a = stops[i - 1], b = stops[i], end = nearest(b);
-      const path = end > at ? line.slice(at, end + 1) : [[a.lon, a.lat], [b.lon, b.lat]];
-      at = end;
-      const departure = a.departure || a.arrival, arrival = b.arrival || b.departure;
-      if (!departure || !arrival) continue;
-      segs.push({ mode: leg.mode, path, len: pathLength(path), routeColor: leg.routeColor, from: a, to: b,
-        departure, arrival, t0: Date.parse(departure), t1: Date.parse(arrival),
-        scheduledDeparture: a.scheduledDeparture, scheduledArrival: b.scheduledArrival || b.scheduledDeparture,
-        realTime: !!leg.realTime, trips: [{ tripId, displayName: name }] });
-    }
-  }
-  return segs;
-}
-const pinSegment = () => pinned.segs.find(s => s.t1 >= Date.now()) || pinned.segs[pinned.segs.length - 1];
-function setPinned(tripId, name, mode, legs) {
-  const segs = tripSegments(legs, tripId, name);
-  if (!segs.length) return null;
-  const node = el("button", name, "pin");
-  node.type = "button";
-  node.style.setProperty("--dot", lineColor(legs[0]));
-  node.onclick = e => { e.stopPropagation(); startFollow(tripId); };
-  pinned = { id: tripId, name, mode, segs,
-    marker: new maplibregl.Marker({ element: node, anchor: "bottom", offset: [0, -14] }).setLngLat(segs[0].path[0]).addTo(map) };
-  noteDelays(new Map([[tripId, [pinSegment()]]]), new Date());
-  draw();
-  return segs;
-}
-function clearPinned() {
-  pinned?.marker.remove();
-  pinned = null;
-}
-// Verspätungen der gewählten Fahrt regelmäßig nachladen
-setInterval(async () => {
-  const p = pinned;
-  if (!p || document.hidden) return;
-  try {
-    const trip = await api("v6/trip", { tripId: p.id });
-    if (pinned !== p) return;
-    const segs = tripSegments(trip.legs.filter(l => l.mode !== "WALK"), p.id, p.name);
-    if (!segs.length) return;
-    p.segs = segs;
-    noteDelays(new Map([[p.id, [pinSegment()]]]), new Date());
-  } catch (e) { /* beim nächsten Mal erneut */ }
-}, 30000);
-
-// ---------- Mitfahren: das eigene GPS korrigiert das Fahrzeug, nur auf diesem Gerät ----------
-// Es wird nichts gesendet oder gespeichert.
-let ride = null;
-let noteTimer;
-function toast(text) {
-  $("note").textContent = text;
-  $("note").hidden = false;
-  clearTimeout(noteTimer);
-  noteTimer = setTimeout(() => $("note").hidden = true, 7000);
-}
-
-// Nächster Punkt der Linie: Abstand dazu und Meter ab Anfang
-function project(path, p) {
-  const k = 111320 * Math.cos(p[1] * Math.PI / 180);
-  let best = { gap: Infinity, dist: 0 }, done = 0;
-  for (let i = 1; i < path.length; i++) {
-    const a = path[i - 1], b = path[i];
-    const bx = (b[0] - a[0]) * k, by = (b[1] - a[1]) * 110540, px = (p[0] - a[0]) * k, py = (p[1] - a[1]) * 110540;
-    const len2 = bx * bx + by * by, f = len2 ? Math.max(0, Math.min(1, (px * bx + py * by) / len2)) : 0;
-    const gap = Math.hypot(px - f * bx, py - f * by), len = Math.sqrt(len2);
-    if (gap < best.gap) best = { gap, dist: done + f * len };
-    done += len;
-  }
-  return best;
-}
-// Zu welcher Zeit wäre das Fahrzeug nach Plan an dieser Stelle gewesen?
-function timeAt(seg, fraction) {
-  let lo = seg.t0, hi = seg.t1;
-  for (let i = 0; i < 24; i++) {
-    const mid = (lo + hi) / 2;
-    if (progress(seg, mid) < fraction) lo = mid; else hi = mid;
-  }
-  return fraction <= 0 ? seg.t0 : (lo + hi) / 2;
-}
-const rideSegment = now => ride.segs.find(s => s.t1 >= now - ride.offset) || ride.segs[ride.segs.length - 1];
-
-function rideText(text, ask) {
-  $("ride-text").textContent = text;
-  $("ride-stay").hidden = !ask;
-  $("ride-off").textContent = ask ? "Ja, ausgestiegen" : "Ausgestiegen";
-  $("ride").classList.toggle("ask", !!ask);
-}
-async function keepAwake() {
-  // Ohne Bildschirm liefert der Browser keinen Standort
-  try { if (ride && !document.hidden) ride.lock = await navigator.wakeLock?.request("screen"); } catch (e) { /* nicht unterstützt */ }
-}
-function endRide(message) {
-  if (!ride) return;
-  $("note").hidden = true;
-  if (ride.watch !== undefined) navigator.geolocation.clearWatch(ride.watch);
-  ride.lock?.release().catch(() => {});
-  clearInterval(ride.timer);
-  const id = ride.id;
-  ride = null;
-  $("ride").hidden = true;
-  document.body.classList.remove("riding");
-  if (follow?.id === id && pinned?.id !== id) stopFollow();
-  draw();
-  if (message) toast(message);
-}
-
-async function startRide(tripId, name, mode, to) {
-  if (!navigator.geolocation) return toast("Dieser Browser kann keinen Standort liefern.");
-  endRide();
-  try {
-    const trip = await api("v6/trip", { tripId });
-    const segs = tripSegments(trip.legs.filter(l => l.mode !== "WALK"), tripId, name);
-    if (!segs.length) throw new Error("keine Strecke");
-    const now = Date.now();
-    if (segs[0].t0 - now > 10 * 60000) return toast("Diese Fahrt beginnt erst um " + clock(segs[0].departure) + ".");
-    if (now - segs[segs.length - 1].t1 > 30 * 60000) return toast("Diese Fahrt ist schon beendet.");
-    // Ziel: die gewählte Ausstiegshaltestelle, sonst die Endstation
-    const last = segs[segs.length - 1];
-    let end = segs.length - 1;
-    if (to) end = segs.reduce((best, s, i) => meters([s.to.lon, s.to.lat], [to.lon, to.lat]) <
-                                              meters([segs[best].to.lon, segs[best].to.lat], [to.lon, to.lat]) ? i : best, 0);
-    ride = { id: tripId, name, mode, segs, end, offset: 0, index: -1, start: now, good: now, last: null,
-             off: null, atGoal: null, walk: null, asked: null, snooze: 0, terminus: end === segs.length - 1 && !last.cancelled };
-    noteDelays(new Map([[tripId, [segs.find(x => x.t1 >= now) || last]]]), new Date());
-    $("ride").hidden = false;
-    $("note").hidden = true;
-    document.body.classList.add("riding");
-    rideText("Linie " + name + " · suche deinen Standort …");
-    closeSheet();
-    ride.watch = navigator.geolocation.watchPosition(
-      p => rideFix([p.coords.longitude, p.coords.latitude], p.coords.accuracy, Date.now()),
-      e => { if (e.code === 1) endRide("Ohne Standortfreigabe geht Mitfahren nicht."); },
-      { enableHighAccuracy: true, maximumAge: 2000 });
-    ride.timer = setInterval(rideTick, 5000);
-    keepAwake();
-    draw();
-    startFollow(tripId);
-  } catch (e) { toast("Mitfahren nicht möglich (" + e.message + ")."); }
-}
-
-// Jede Standortmeldung: Fahrzeug nachführen und prüfen, ob noch mitgefahren wird
-function rideFix(pos, accuracy, now) {
-  if (!ride || accuracy > 80) return; // ungenau, z. B. im Tunnel
-  const speed = ride.last ? meters(ride.last.pos, pos) / Math.max(1, (now - ride.last.time) / 1000) : null;
-  ride.last = { pos, time: now };
-  ride.good = now;
-  // Abschnitt suchen: nach dem ersten Treffer nur noch in der Nähe und vorwärts
-  const from = ride.index < 0 ? 0 : Math.max(0, ride.index - 1);
-  const to = ride.index < 0 ? ride.segs.length : Math.min(ride.segs.length, ride.index + 4);
-  let hit = null;
-  for (let i = from; i < to; i++) {
-    const s = ride.segs[i], h = project(s.path, pos);
-    // Bei Schleifen entscheidet die Nähe zur Fahrplanzeit
-    const late = ride.index < 0 ? Math.abs(now - (s.t0 + s.t1) / 2) / 60000 : 0;
-    const score = h.gap + Math.min(50, late);
-    if (!hit || score < hit.score) hit = { ...h, i, score };
-  }
-  const goal = ride.segs[ride.end].to, toGoal = meters(pos, [goal.lon, goal.lat]);
-  const onRoute = hit.gap <= Math.max(60, accuracy * 1.5);
-
-  // 1. Ziel erreicht und dann langsam oder abseits der Strecke
-  if (toGoal < 100 && hit.i >= ride.end) ride.atGoal ??= now;
-  if (ride.atGoal) {
-    if (!onRoute || (toGoal < 100 && speed !== null && speed < 2.5 && now - ride.atGoal > 45000))
-      return endRide("Ziel " + goal.name + " erreicht. Mitfahren beendet.");
-    if (hit.i > ride.end && toGoal > 300) { ride.end = ride.segs.length - 1; ride.atGoal = null; toast("Du fährst weiter. Ich verfolge die Fahrt bis zur Endstation."); }
-  }
-  // 2. Abseits der Strecke
-  if (!onRoute) {
-    ride.off ??= now;
-    const gone = now - ride.off;
-    if (hit.gap > 200 && gone > 30000) return endRide("Du bist nicht mehr auf der Strecke. Mitfahren beendet.");
-    if (gone > 20000) askExit(now, "Du bist abseits der Strecke. Ausgestiegen?");
-    if (ride.index < 0 && now - ride.start > 90000) return endRide("Dein Standort passt nicht zu dieser Fahrt.");
-    return;
-  }
-  ride.off = null;
-  // 3. Kurz hinter einem Halt nur noch Schritttempo
-  const near = ride.segs.flatMap(s => [s.from, s.to]).reduce((m, st) => Math.min(m, meters(pos, [st.lon, st.lat])), Infinity);
-  if (near < 60) ride.stopSeen = now;
-  if (speed !== null && speed > 0.4 && speed < 2.2 && near > 60 && ride.stopSeen && now - ride.stopSeen < 240000) ride.walk ??= now;
-  else if (speed !== null && speed >= 3) { ride.walk = null; ride.asked = null; }
-  if (ride.walk && now - ride.walk > 90000) askExit(now, "Du bewegst dich im Schritttempo. Ausgestiegen?");
-
-  // Fahrzeug auf die gemessene Stelle setzen
-  ride.index = hit.i;
-  const seg = ride.segs[hit.i];
-  if (seg.len === undefined) seg.len = pathLength(seg.path);
-  ride.offset = now - timeAt(seg, seg.len ? Math.min(1, hit.dist / seg.len) : 0);
-  if (!ride.asked) rideText("Linie " + ride.name + " · dein GPS live\nZiel: " + ride.segs[ride.end].to.name);
-  draw();
-}
-function askExit(now, text) {
-  if (now < ride.snooze) return;
-  ride.asked ??= now;
-  rideText(text, true);
-  // Ohne Antwort und weiter abseits: beenden
-  if (now - ride.asked > 60000 && ride.off) endRide("Mitfahren beendet.");
-}
-function rideTick() {
-  if (!ride) return;
-  const now = Date.now(), end = ride.segs[ride.segs.length - 1];
-  if (now - ride.good > 10 * 60000) return endRide("Seit 10 Minuten kein Standort. Mitfahren beendet.");
-  if (now - end.t1 - Math.max(0, ride.offset) > 5 * 60000) return endRide("Die Fahrt ist zu Ende.");
-  if (now - ride.good > 20000 && !ride.asked)
-    rideText("Linie " + ride.name + " · kein GPS (Tunnel?)\nPosition wird weitergeschätzt");
-}
-// Neue Verspätungsdaten übernehmen, ohne die gemessene Korrektur doppelt zu zählen
-setInterval(async () => {
-  const r = ride;
-  if (!r || document.hidden) return;
-  try {
-    const trip = await api("v6/trip", { tripId: r.id });
-    const segs = tripSegments(trip.legs.filter(l => l.mode !== "WALK"), r.id, r.name);
-    if (ride !== r || segs.length !== r.segs.length) return;
-    const i = Math.max(0, r.index);
-    if (r.index >= 0) r.offset -= segs[i].t0 - r.segs[i].t0;
-    r.segs = segs;
-    noteDelays(new Map([[r.id, [rideSegment(Date.now())]]]), new Date());
-  } catch (e) { /* beim nächsten Mal erneut */ }
-}, 30000);
-document.addEventListener("visibilitychange", keepAwake);
-$("ride-off").onclick = () => endRide("Mitfahren beendet.");
-$("ride-stay").onclick = () => {
-  if (!ride) return;
-  ride.snooze = Date.now() + 180000;
-  ride.asked = ride.walk = ride.off = null;
-  rideText("Linie " + ride.name + " · du fährst weiter mit");
-};
-function boardButton(tripId, name, mode, to) {
-  const b = el("button", "Ich bin eingestiegen", "board-btn");
-  b.type = "button";
-  b.onclick = () => startRide(tripId, name, mode, to);
-  return b;
-}
-
-// Linienverlauf eines Fahrzeugs oder einer Abfahrt
-async function showTrip(tripId, name, mode, keepView) {
-  const current = openSheet("Linie " + name);
-  stopFollow();
-  lineFocus = { name, mode };
-  try {
-    const trip = await api("v6/trip", { tripId });
-    if (!current()) return;
-    const legs = trip.legs.filter(l => l.mode !== "WALK");
-    if (!legs.length) throw new Error("keine Strecke");
-    const stops = legs.flatMap(l => [l.from, ...(l.intermediateStops || []), l.to]
-      .map(s => ({ ...s, color: lineColor(l) })))
-      .filter((s, i, a) => !i || s.stopId !== a[i - 1].stopId);
-    drawPath(legs, stops, !keepView);
-    const segs = setPinned(tripId, name, mode, legs);
-    const noun = BUS.has(mode) ? "Bus" : KIND[mode] === "train" ? "Zug" : "Bahn";
-    const toIt = el("button", "Zu" + (noun === "Bahn" ? "r " : "m ") + noun, "primary");
-    toIt.onclick = () => startFollow(tripId);
-    const state = !segs ? "Keine Position verfügbar."
-      : Date.now() < segs[0].t0 ? "Noch nicht gestartet: Abfahrt " + clock(segs[0].departure) + " ab " + segs[0].from.name + "."
-      : Date.now() > segs[segs.length - 1].t1 ? "Diese Fahrt ist beendet."
-      : "Position aus Fahrplan und Verspätung geschätzt.";
-    sheetRefresh = () => showTrip(tripId, name, mode, true);
-    const head = el("p");
-    head.append(badge({ ...legs[0], displayName: name }), " nach " + (legs[0].headsign || stops[stops.length - 1].name));
-    const list = el("div");
-    for (const s of stops) {
-      const when = s.departure || s.arrival, planned = s.scheduledDeparture || s.scheduledArrival;
-      const row = el("button", undefined, "row" + (Date.parse(when) < Date.now() ? " past" : ""));
-      row.append(el("b", when ? clock(when) + delayText(when, planned) : ""), el("span", s.name));
-      row.onclick = () => map.easeTo({ center: [s.lon, s.lat], zoom: 16.5 });
-      list.append(row);
-    }
-    $("sheet-body").replaceChildren(head, ...(segs ? [toIt, boardButton(tripId, name, mode)] : []), el("p", state + " Sonst sind nur Fahrzeuge dieser Linie zu sehen."), list);
-  } catch (e) { if (current()) failed(e); }
-}
-
-// Minuten bis zur Abfahrt, ab einer Stunde die Uhrzeit
-function countdown(node) {
-  const m = Math.max(0, Math.round((Date.parse(node.dataset.when) - Date.now()) / 60000));
-  node.replaceChildren(m < 60 ? String(m) : clock(node.dataset.when));
-  if (m < 60) node.append(el("small", " min"));
-}
-setInterval(() => document.querySelectorAll("#sheet .min").forEach(countdown), 10000);
-
-// Nächste Abfahrten einer Haltestelle; "count" hält beim Auffrischen die geladene Menge
-async function showStop(stopId, name, count = 20) {
-  const current = openSheet(name);
-  drawPath([], []);
-  $("sheet-title").replaceChildren(starButton("stops", { id: stopId, name }), " " + name);
-  const list = el("div"), more = el("button", "Spätere Abfahrten laden"), note = el("p");
-  const seen = new Set();
-  let cursor = null, last = null;
-  sheetRefresh = () => showStop(stopId, name, Math.min(100, Math.max(20, seen.size)));
-  const add = data => {
-    let added = 0;
-    for (const s of data.stopTimes || []) {
-      const when = s.place.departure;
-      if (!when) continue;
-      const key = s.tripId + "|" + (s.place.scheduledDeparture || when);
-      if (seen.has(key)) continue;
-      seen.add(key); added++; last = when;
-      const row = el("button", undefined, "row");
-      const gone = s.cancelled || s.tripCancelled;
-      const info = el("span", s.headsign || s.tripTo?.name || "", "dest");
-      info.append(el("small", clock(when) + (s.place.track ? " · Gleis/Steig " + s.place.track : "") + (gone ? " · fällt aus" : "")));
-      const min = el("span", undefined, "min");
-      min.dataset.when = when;
-      countdown(min);
-      row.append(badge(s), info, el("span", delayText(when, s.place.scheduledDeparture).trim(), "late"), min);
-      row.onclick = () => showTrip(s.tripId, s.displayName || "?", s.mode);
-      list.append(row);
-    }
-    cursor = data.nextPageCursor || null;
-    return added;
-  };
-  more.onclick = async () => {
-    more.disabled = true; more.textContent = "Wird geladen …"; note.textContent = "";
-    try {
-      const params = cursor ? { stopId, n: "20", pageCursor: cursor }
-        : { stopId, n: "20", time: new Date(Date.parse(last) + 60000).toISOString() };
-      const data = await api("v6/stoptimes", params);
-      if (!current()) return;
-      if (!add(data)) { more.hidden = true; note.textContent = "Keine späteren Abfahrten gefunden."; }
-    } catch (e) { if (current()) note.textContent = "Abruf fehlgeschlagen (" + e.message + "). Bitte erneut versuchen."; }
-    more.disabled = false; more.textContent = "Spätere Abfahrten laden";
-  };
-  try {
-    const data = await api("v6/stoptimes", { stopId, n: String(count) });
-    if (!current()) return;
-    if (add(data)) $("sheet-body").replaceChildren(list, more, note);
-    else $("sheet-body").replaceChildren(el("p", "Keine Abfahrten gefunden."));
-  } catch (e) { if (current()) failed(e); }
-}
-
-// Haltestellen im sichtbaren Ausschnitt
-async function loadStops() {
-  const seq = ++stopSeq;
-  if (map.getZoom() < 13.5) return map.getSource("stops").setData(EMPTY);
-  const b = map.getBounds(), c = map.getCenter();
-  try {
-    const data = await api("v6/map/stops", {
-      min: Math.max(b.getSouth(), c.lat - 0.03) + "," + Math.min(b.getEast(), c.lng + 0.05),
-      max: Math.min(b.getNorth(), c.lat + 0.03) + "," + Math.max(b.getWest(), c.lng - 0.05) });
-    if (seq !== stopSeq) return;
-    const seen = new Map();   // Steige derselben Haltestelle zusammenfassen
-    for (const s of data) {
-      const key = s.parentId || s.name;
-      if (s.stopId && !seen.has(key)) seen.set(key, s);
-    }
-    map.getSource("stops").setData({ type: "FeatureCollection", features: [...seen.values()].map(s => ({
-      type: "Feature", geometry: { type: "Point", coordinates: [s.lon, s.lat] },
-      properties: { id: s.parentId || s.stopId, name: s.name } })) });
-  } catch (e) { /* beim nächsten Verschieben neuer Versuch */ }
-}
-
-// ---------- Bedienung ----------
-map.on("click", () => { clearHits(); $("panel").classList.add("closed"); document.activeElement?.blur?.(); });
-map.on("rotate", () => { $("compass").hidden = Math.abs(map.getBearing()) < 1; $("compass").firstElementChild.style.transform = "rotate(" + -map.getBearing() + "deg)"; });
-map.once("load", () => map.fire("rotate"));
-$("compass").onclick = () => map.easeTo({ bearing: 0 });
-
-// ---------- Routenplaner ----------
-// Start und Ziel gelten für die Karte oben und den Planer gemeinsam
-const texts = { from: "", to: "" };
-const clearHits = () => document.querySelectorAll(".hits").forEach(h => h.replaceChildren());
-function syncPlaces() {
-  for (const input of document.querySelectorAll("input[data-place]")) input.value = texts[input.dataset.place];
-  markFilled();
-}
-function markFilled() {
-  $("routecard").classList.toggle("filled", !!(texts.from || texts.to));
-  document.body.classList.toggle("both-filled", !!(texts.from && texts.to));
-}
-function setPlace(key, place) {
-  places[key] = place; texts[key] = place?.label || "";
-  clearHits(); syncPlaces();
-}
-function swapPlaces() {
-  [places.from, places.to] = [places.to, places.from];
-  [texts.from, texts.to] = [texts.to, texts.from];
-  clearHits(); syncPlaces();
-}
-function useLocation(key, button) {
-  const fail = () => { button.textContent = "Standort nicht verfügbar"; };
-  if (!navigator.geolocation) return fail();
-  navigator.geolocation.getCurrentPosition(p =>
-    setPlace(key, { label: "Mein Standort", value: p.coords.latitude + "," + p.coords.longitude }), fail);
-}
-async function findPlaces(text) {
-  const c = map.getCenter();
-  const data = await api("v1/geocode", { text, language: "de", place: c.lat + "," + c.lng });
-  return data.map(m => {
-    const town = (m.areas?.find(a => a.default) || m.areas?.find(a => a.adminLevel === 8))?.name;
-    const street = m.type === "ADDRESS" && m.street ? m.street + " " + (m.houseNumber || "") : m.name;
-    return { label: [street.trim(), town].filter(Boolean).join(", "), stop: m.type === "STOP",
-             value: m.type === "STOP" ? m.id : m.lat + "," + m.lon };
-  });
-}
-// Getippt, aber keinen Vorschlag gewählt: den besten Treffer übernehmen
-async function resolvePlace(key) {
-  if (places[key]) return true;
-  const text = texts[key].trim();
-  if (!text) return false;
-  const best = (await findPlaces(text))[0];
-  if (!best || texts[key].trim() !== text) return false;
-  setPlace(key, { label: best.label, value: best.value });
-  return true;
-}
-// Adressen mit einem Tipp löschen; alte Ergebnisse passen dann nicht mehr
-let resetResults = null;
-function clearPlaces(...keys) {
-  for (const key of keys) setPlace(key, null);
-  if (document.body.classList.contains("planning")) resetResults?.();
-}
-function clearAllButton() {
-  const b = el("button", "Beide löschen", "clear-all");
-  b.type = "button";
-  b.onclick = () => clearPlaces("from", "to");
-  return b;
-}
-function placeField(key, label, submit) {
-  const box = el("div", undefined, "field"), input = el("input"), hits = el("div", undefined, "hits");
-  input.type = "text"; input.placeholder = label; input.autocomplete = "off";
-  input.dataset.place = key; input.setAttribute("aria-label", label);
-  input.value = texts[key];
-  let timer, seq = 0;
-  input.onfocus = () => {
-    clearHits();
-    if (texts[key]) return;
-    const here = el("button", "Mein Standort", "row");
-    here.type = "button";
-    here.onclick = () => useLocation(key, here);
-    hits.replaceChildren(here);
-  };
-  input.onkeydown = e => { if (e.key === "Enter") { clearTimeout(timer); seq++; input.blur(); submit(); } };
-  input.oninput = () => {
-    places[key] = null; texts[key] = input.value; clearTimeout(timer);
-    markFilled();
-    const text = input.value.trim(), mine = ++seq;
-    hits.replaceChildren();
-    if (text.length < 3) return;
-    timer = setTimeout(async () => {
-      try {
-        const found = await findPlaces(text);
-        if (mine !== seq || places[key] || document.activeElement !== input) return;
-        hits.replaceChildren(...found.slice(0, 5).map(m => {
-          const row = el("button", m.label + (m.stop ? " (Haltestelle)" : ""), "row");
-          row.type = "button";
-          row.onclick = () => setPlace(key, { label: m.label, value: m.value });
-          return row;
-        }));
-      } catch (e) { hits.replaceChildren(el("p", "Adresssuche nicht erreichbar.")); }
-    }, 450);
-  };
-  const clear = el("button", "✕", "clear");
-  clear.type = "button";
-  clear.setAttribute("aria-label", key === "from" ? "Startadresse löschen" : "Zieladresse löschen");
-  clear.onclick = () => { clearTimeout(timer); seq++; clearPlaces(key); };
-  box.append(input, clear, hits);
-  return box;
-}
-
-const calculate = () => showPlanner().click();
-$("card-fields").append(placeField("from", "Von: Adresse oder Haltestelle", calculate),
-                        placeField("to", "Nach: Adresse oder Haltestelle", calculate));
-$("calc").onclick = calculate;
-$("calc").after(clearAllButton());
-$("swap").onclick = swapPlaces;
-new ResizeObserver(() => {
-  if (!document.querySelector("#top .hits:not(:empty)") && $("top").offsetHeight)
-    document.documentElement.style.setProperty("--top", $("top").offsetTop + $("top").offsetHeight + "px");
-}).observe($("top"));
-
-function showPlanner() {
-  openSheet("Route planen");
-  document.body.classList.add("planning");
-  drawPath([], []);
-  const submit = () => go.click();
-  const from = placeField("from", "Von: Adresse oder Haltestelle", submit);
-  const here = el("button", "Start: mein Standort", "here");
-  here.onclick = () => useLocation("from", here);
-  const swap = $("swap").cloneNode(true);
-  swap.removeAttribute("id");
-  const time = el("input"); time.type = "datetime-local";
-  const arrive = el("select");
-  arrive.add(new Option("Abfahrt (leer = jetzt)", "false"));
-  arrive.add(new Option("Ankunft", "true"));
-  const go = el("button", "Verbindungen suchen", "primary"), out = el("div");
-  const keep = el("button", "☆ Strecke als Favorit speichern");
-  const missing = () => out.replaceChildren(el("p", "Bitte Start und Ziel eingeben."));
-  swap.onclick = () => {
-    swapPlaces();
-    keep.textContent = "☆ Strecke als Favorit speichern";
-    if (out.childElementCount) go.click();          // Ergebnisse passen sonst nicht mehr
-  };
-  keep.onclick = async () => {
-    try { if (!(await resolvePlace("from") && await resolvePlace("to"))) return missing(); }
-    catch (e) { return missing(); }
-    const item = { id: places.from.value + ">" + places.to.value, from: places.from, to: places.to,
-                   name: places.from.label + " → " + places.to.label };
-    if (!isFavorite("routes", item.id) && !toggleFavorite("routes", item))
-      return keep.textContent = "Speichern in diesem Browser nicht möglich";
-    keep.textContent = "★ Gespeichert";
-  };
-  let run = 0, loaded = 1;
-  // "pages" hält beim Auffrischen die Zahl der nachgeladenen Seiten
-  const search = async pages => {
-    sheetRefresh = () => search(loaded);
-    const mine = ++run, seq = sheetSeq, current = () => seq === sheetSeq && mine === run;
-    loaded = 1;
-    out.replaceChildren(el("p", "Suche läuft …"));
-    try {
-      const ok = await resolvePlace("from") && await resolvePlace("to");
-      if (!current()) return;
-      if (!ok) return missing();
-      const q = { fromPlace: places.from.value, toPlace: places.to.value, arriveBy: arrive.value, pedestrianSpeed: WALK_SPEED };
-      if (time.value) q.time = new Date(time.value).toISOString();
-      const list = el("div"), more = el("button", "Spätere Verbindungen laden", "more"), note = el("p");
-      more.type = "button";
-      const seen = new Set();
-      let cursor = null, last = 0;
-      const add = data => {
-        let added = 0;
-        for (const it of [...(data.direct || []), ...(data.itineraries || [])]) {
-          const key = it.startTime + "|" + it.endTime + "|" + it.legs.map(l => l.tripId || l.mode).join();
-          if (seen.has(key)) continue;
-          seen.add(key); added++;
-          if (it.legs.some(l => l.mode !== "WALK")) last = Math.max(last, Date.parse(it.startTime));
-          list.append(itinerary(it));
-        }
-        cursor = data.nextPageCursor || null;
-        return added;
-      };
-      const next = async () => {
-        more.disabled = true; more.textContent = "Wird geladen …"; note.textContent = "";
-        try {
-          const params = cursor ? { ...q, pageCursor: cursor }
-            : { ...q, arriveBy: "false", time: new Date((last || Date.now()) + 60000).toISOString() };
-          const data = await api("v6/plan", params);
-          if (!current()) return;
-          if (add(data)) loaded++;
-          else if (!cursor) { more.hidden = true; note.textContent = "Keine späteren Verbindungen gefunden."; }
-          else note.textContent = "In diesem Zeitraum nichts Neues. Bitte noch einmal laden.";
-        } catch (e) { if (current()) note.textContent = "Abruf fehlgeschlagen (" + e.message + "). Bitte erneut versuchen."; }
-        more.disabled = false; more.textContent = "Spätere Verbindungen laden";
-      };
-      more.onclick = next;
-      const data = await api("v6/plan", q);
-      if (!current()) return;
-      drawPath([], []);
-      if (!add(data)) return out.replaceChildren(el("p", "Keine Verbindung gefunden."));
-      out.replaceChildren(list, more, note);
-      // Auf kleinen Bildschirmen direkt zu den Verbindungen springen
-      const body = $("sheet-body");
-      if (body.scrollTop === 0 && matchMedia("(max-width:600px),(max-height:500px)").matches)
-        body.scrollTop = go.getBoundingClientRect().top - body.getBoundingClientRect().top;
-      while (loaded < pages && current()) {
-        const before = loaded;
-        await next();
-        if (loaded === before) break;
-      }
-    } catch (e) { if (current()) out.replaceChildren(el("p", "Abruf fehlgeschlagen (" + e.message + ").")); }
-  };
-  go.onclick = () => { openConnection = null; search(1); };
-  resetResults = () => {
-    run++; sheetRefresh = null; openConnection = null;
-    out.replaceChildren();
-    drawPath([], []);
-    keep.textContent = "☆ Strecke als Favorit speichern";
-  };
-  const row = el("div", undefined, "swaprow");
-  row.append(here, swap, clearAllButton());
-  $("sheet-body").replaceChildren(from, row, placeField("to", "Nach: Adresse oder Haltestelle", submit), arrive, time, go, keep, out);
-  return go;
-}
-
-const MODE_NAMES = { BUS: "Bus", COACH: "Fernbus", TRAM: "Tram", SUBWAY: "U-Bahn", SUBURBAN: "S-Bahn", METRO: "S-Bahn",
-  REGIONAL_RAIL: "Regionalbahn", REGIONAL_FAST_RAIL: "Regionalexpress", HIGHSPEED_RAIL: "ICE / Fernzug",
-  LONG_DISTANCE: "Fernzug", NIGHT_RAIL: "Nachtzug", RAIL: "Zug", FERRY: "Fähre" };
-let openConnection = null; // bleibt beim Auffrischen aufgeklappt
-const minutes = (a, b) => Math.max(0, Math.round((Date.parse(b) - Date.parse(a)) / 60000));
-
-// Gleis (Bahn) bzw. Steig (Bus, Tram) als gut sichtbares Schild; Gleiswechsel wird hervorgehoben
-function platform(place, mode) {
-  const track = place.track || place.scheduledTrack;
-  if (!track) return null;
-  const word = /BUS|COACH|TRAM|FERRY/.test(mode) ? "Steig" : "Gleis";
-  const changed = place.track && place.scheduledTrack && place.track !== place.scheduledTrack;
-  return el("span", word + " " + track + (changed ? " · statt " + place.scheduledTrack : ""),
-            changed ? "track changed" : "track");
-}
-function timeCell(actual, planned, live) {
-  const cell = el("span", undefined, "tl-time");
-  cell.append(el("b", clock(actual)));
-  const d = delayText(actual, planned);
-  if (d) cell.append(el("small", d.trim(), d.includes("+") ? "late" : "ok"));
-  else if (live) cell.append(el("small", "pünktlich", "ok"));
-  return cell;
-}
-function stationRow(l, place, actual, planned, name, cls) {
-  const row = el("div", undefined, "tl-stop " + cls), info = el("span", undefined, "tl-info");
-  info.append(el("b", name));
-  const p = platform(place, l.mode);
-  if (p) info.append(p);
-  row.append(timeCell(actual, planned, l.realTime), el("span", undefined, "tl-dot"), info);
-  return row;
-}
-function timeline(it, names) {
-  const box = el("div", undefined, "tl");
-  let previous = null, walked = 0;
-  it.legs.forEach((l, i) => {
-    const from = i === 0 ? names[0] : l.from.name, to = i === it.legs.length - 1 ? names[1] : l.to.name;
-    if (l.mode === "WALK") {
-      const mins = Math.round(l.duration / 60);
-      walked += mins;
-      // Zwischen zwei Fahrten steht der Fußweg beim Umstieg
-      if (previous && it.legs.slice(i + 1).some(x => x.mode !== "WALK")) return;
-      const row = el("div", undefined, "tl-walk");
-      row.append(el("span"), el("span", undefined, "tl-bar"),
-        el("span", "Fußweg " + mins + " Min." + (l.distance ? " (" + Math.round(l.distance) + " m)" : "") + " nach " + to));
-      box.append(row);
-      return;
-    }
-    if (previous) {
-      const wait = minutes(previous.endTime, l.startTime);
-      box.append(el("div", "Umstieg · " + wait + " Min." + (walked ? " · davon " + walked + " Min. zu Fuß" : ""),
-                    wait - walked < 3 ? "tl-change tight" : "tl-change"));
-    }
-    previous = l; walked = 0;
-    const color = lineColor(l), part = el("div", undefined, "tl-leg");
-    part.style.setProperty("--c", color);
-    part.append(stationRow(l, l.from, l.startTime, l.scheduledStartTime, from, "board"));
-    const ride = el("div", undefined, "tl-ride"), info = el("div", undefined, "tl-info"), line = el("div", undefined, "tl-line");
-    line.append(badge(l), el("span", "Richtung " + (l.headsign || "?")));
-    const stops = l.intermediateStops || [];
-    const summary = (MODE_NAMES[l.mode] || "Linie") + " · " + minutes(l.startTime, l.endTime) + " Min.";
-    info.append(line);
-    if (l.tripId && !l.cancelled && Date.parse(l.startTime) - Date.now() < 10 * 60000 && Date.parse(l.endTime) > Date.now() - 30 * 60000)
-      info.append(boardButton(l.tripId, l.displayName || "?", l.mode, l.to));
-    if (l.cancelled) info.append(el("strong", "Fahrt fällt aus", "cancel"));
-    if (stops.length) {
-      const more = el("details");
-      more.append(el("summary", summary + " · " + stops.length + (stops.length === 1 ? " Zwischenhalt" : " Zwischenhalte")));
-      for (const st of stops) {
-        const t = st.departure || st.arrival, row = el("div", undefined, "via");
-        row.append(el("span", t ? clock(t) : ""), el("span", st.name));
-        more.append(row);
-      }
-      info.append(more);
-    } else info.append(el("small", summary));
-    ride.append(el("span"), el("span", undefined, "tl-bar"), info);
-    part.append(ride, stationRow(l, l.to, l.endTime, l.scheduledEndTime, to, "alight"));
-    box.append(part);
-  });
-  return box;
-}
-function itinerary(it) {
-  const card = el("div", undefined, "card it"), head = el("button", undefined, "it-head");
-  const rides = it.legs.filter(l => l.mode !== "WALK");
-  const names = ["from", "to"].map((k, i) => places[k]?.label || (i ? "Ziel" : "Start"));
-  const key = it.startTime + "|" + it.endTime + "|" + rides.map(l => l.tripId || l.mode).join();
-
-  // Kopf: Zeiten, Dauer und eine maßstäbliche Leiste in den Linienfarben
-  const top = el("span", undefined, "it-top");
-  top.append(el("b", clock(it.startTime) + " – " + clock(it.endTime)), el("span", Math.round(it.duration / 60) + " Min."));
-  const bar = el("span", undefined, "it-bar");
-  for (const l of it.legs) {
-    const mins = Math.max(1, Math.round(l.duration / 60 || minutes(l.startTime, l.endTime)));
-    const seg = l.mode === "WALK" ? el("span", mins + "′", "seg foot") : badge(l);
-    if (l.mode !== "WALK") seg.classList.add("seg");
-    seg.style.flexGrow = mins;
-    seg.title = (l.mode === "WALK" ? "Fußweg" : MODE_NAMES[l.mode] || "Linie") + ", " + mins + " Min.";
-    bar.append(seg);
-  }
-  const sub = el("span", undefined, "it-sub");
-  sub.append(el("span", !rides.length ? "nur zu Fuß" : it.transfers === 0 ? "direkt" : it.transfers === 1 ? "1 Umstieg" : it.transfers + " Umstiege"));
-  const first = rides[0], p = first && platform(first.from, first.mode);
-  if (p) sub.append(el("span", "ab " + clock(first.startTime)), p);
-  if (rides.some(l => l.cancelled)) sub.append(el("strong", "fällt aus", "cancel"));
-  head.type = "button";
-  head.setAttribute("aria-expanded", "false");
-  head.append(top, bar, sub);
-
-  const detail = timeline(it, names);
-  detail.hidden = true;
-  const show = open => { detail.hidden = !open; card.classList.toggle("open", open); head.setAttribute("aria-expanded", String(open)); };
-  const draw = fit => {
-    // Ein- und Ausstiege groß, Zwischenhalte klein
-    const stops = rides.flatMap(l => [{ ...l.from, major: true }, ...(l.intermediateStops || []), { ...l.to, major: true }]
-      .map(st => ({ ...st, minor: !st.major, color: lineColor(l), name: st.name === "START" ? names[0] : st.name === "END" ? names[1] : st.name })));
-    drawPath(it.legs, stops, fit);
-  };
-  head.onclick = () => {
-    const open = detail.hidden;
-    for (const c of card.parentNode.querySelectorAll(".it.open")) c.show(false);
-    openConnection = open ? key : null;
-    show(open);
-    if (!open) return drawPath([], []);
-    draw(true);
-    const body = $("sheet-body");
-    body.scrollTop += card.getBoundingClientRect().top - body.getBoundingClientRect().top;
-  };
-  card.show = show;
-  card.append(head, detail);
-  if (key === openConnection) { show(true); draw(false); }
-  return card;
-}
-
-// ---------- Fahrzeug verfolgen ----------
-let holdUntil = 0, pointerDown = false;
-function startFollow(id) {
-  follow = { id, seen: Date.now(), first: true };
-  $("follow").hidden = false;
-  document.body.classList.add("following");
-  $("panel").classList.add("closed");
-  draw();
-}
-function stopFollow() {
+// ---------- Verfolgen ----------
+function stopFollow() { follow = null; $("follow").hidden = true; map.stop(); }
+function followStep(now) {
   if (!follow) return;
-  follow = null;
-  $("follow").hidden = true;
-  document.body.classList.remove("following");
-  map.stop();
-}
-function delayAge(id, seg) {
-  const d = delays.get(id);
-  if (!seg.realTime || !d) return "Keine Echtzeitdaten zur Verspätung";
-  const time = t => t.toLocaleTimeString("de-DE");
-  return "Verspätung abgerufen " + time(d.fetched) + " · " +
-    (d.changed ? "zuletzt geändert " + time(d.changed) : "unverändert seit " + time(d.first));
-}
-function followInfo() {
-  if (!follow) return;
-  const v = shown.get(follow.id), now = Date.now();
-  if (!v) {
-    if (now - follow.seen > 45000) stopFollow();
-    else $("follow-text").textContent = "Fahrzeug gerade nicht in den Daten …";
-    return;
-  }
-  follow.seen = now;
-  const d = delayText(v.seg.arrival, v.seg.realTime ? v.seg.scheduledArrival : null);
-  $("follow-text").textContent = "Linie " + v.name + " · nächster Halt " + v.seg.to.name + ", " +
-    clock(v.seg.arrival) + (d ? " (" + d.trim() + " Min.)" : "") + (ride?.id === follow.id && ride.index >= 0 ? " · dein GPS" : v.seg.realTime ? " · Position geschätzt" : " · Position geschätzt, nur Fahrplan") +
-    "\n" + delayAge(follow.id, v.seg);
-}
-function followCamera() {
-  const v = follow && shown.get(follow.id), now = Date.now();
-  // Während Finger oder Maus die Karte bedienen, nicht dazwischenfahren
-  if (!v || pointerDown || now < holdUntil) return;
-  if (follow.first) {
-    follow.first = false;
-    holdUntil = now + 900;
-    map.easeTo({ center: v.pos, zoom: Math.max(map.getZoom(), 17), duration: 800 }, { follow: true });
-  } else map.jumpTo({ center: v.pos }, { follow: true });
-}
-function initFollow() {
-  const box = map.getCanvasContainer(), hold = () => holdUntil = Date.now() + 700;
-  box.addEventListener("pointerdown", () => pointerDown = true);
-  for (const type of ["pointerup", "pointercancel"]) window.addEventListener(type, () => { pointerDown = false; hold(); });
-  box.addEventListener("wheel", hold, { passive: true });
-  map.on("dragstart", e => { if (e.originalEvent) stopFollow(); });   // Verschieben beendet das Verfolgen
-  $("follow-stop").onclick = stopFollow;
-  // Beim Verfolgen kommt die Karte nicht zur Ruhe: Haltestellen regelmäßig nachladen
-  setInterval(() => { if (follow && !document.hidden) loadStops(); }, 8000);
+  const p = planes.get(follow.id);
+  if (!p) return stopFollow();
+  const a = p.raw, age = Math.max(0, Math.round((now - p.time) / 1000));
+  $("follow-text").textContent = (a.flight || a.r || follow.id).trim() + (a.t ? " · " + a.t : "") + (a.r ? " · " + a.r : "") +
+    "\n" + Math.round(p.height) + " m · " + Math.round(p.speed * 3.6) + " km/h · Kurs " + Math.round(p.track) + "°" +
+    (Math.abs(p.climb) > 1.5 ? (p.climb > 0 ? " · steigt" : " · sinkt") : "") +
+    "\nLetzte Position vor " + age + " s" + (age > 3 ? ", seitdem hochgerechnet" : "");
+  if (pointerDown || now < holdUntil) return;
+  // Kamera etwas anheben, damit das Flugzeug selbst in der Bildmitte liegt
+  const up = p.height / 13000 * 220 * Math.sin(map.getPitch() * RAD);
+  map.easeTo({ center: p.shown, offset: [0, up], duration: 250, easing: x => x }, { follow: true });
 }
 
-// ---------- Gebäude ----------
-let buildings = [];
-
-// Höhenangabe um einen Wert anheben, auch wenn sie vom Zoom abhängt
-function raise(v, d) {
-  if (v == null) return d;
-  if (typeof v === "number") return v + d;
-  if (Array.isArray(v) && (v[0] === "interpolate" || v[0] === "step") && JSON.stringify(v).includes('["zoom"]')) {
-    const first = v[0] === "interpolate" ? 4 : 2;          // ab hier: Wert, Stufe, Wert, ...
-    return v.map((x, i) => i >= first && (i - first) % 2 === 0 ? raise(x, d) : x);
-  }
-  if (Array.isArray(v)) return ["+", v, d];
-  if (v.stops) return { ...v, stops: v.stops.map(([at, x]) => [at, raise(x, d)]) };
-  if (v.property) return ["+", ["get", v.property], d];
-  return v;
-}
-// Flacher Deckel ohne Muster: Die Fensterfüllung färbt sonst auch die Dächer
-function addRoof(l) {
-  const height = map.getPaintProperty(l.id, "fill-extrusion-height");
-  const roof = { id: l.id + "-roof", type: "fill-extrusion", source: l.source, layout: { visibility: "none" },
-    paint: { "fill-extrusion-color": "#222f4a", "fill-extrusion-base": raise(height, 0),
-             "fill-extrusion-height": raise(height, 0.5), "fill-extrusion-vertical-gradient": false } };
-  for (const key of ["source-layer", "filter", "minzoom", "maxzoom"]) if (l[key] !== undefined) roof[key] = l[key];
-  map.addLayer(roof, "veh-label");
-  return roof.id;
-}
-// Gebäude erst nach den Fahrzeugen zeichnen: Halbdurchsichtig scheinen diese dann durch
-function initBuildings() {
+// ---------- Start ----------
+map.on("load", () => {
+  map.addSource("planes", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+  map.addLayer({ id: "night", type: "background", paint: { "background-color": "#050d22", "background-opacity": 0 } });
   for (const l of map.getStyle().layers) {
-    if (l.type !== "fill-extrusion" || l.source === "vehicles" || l.id.endsWith("-roof")) continue;
-    buildings.push({ id: l.id, color: map.getPaintProperty(l.id, "fill-extrusion-color") ?? "#000000",
-      opacity: map.getPaintProperty(l.id, "fill-extrusion-opacity") ?? 1, roof: addRoof(l) });
-    map.moveLayer(l.id, "veh-label");          // Deckel liegt darunter und wird zuerst gezeichnet
+    if (l.type !== "symbol" || !["place", "aerodrome_label"].includes(l["source-layer"])) continue;
+    labels.push({ id: l.id, color: map.getPaintProperty(l.id, "text-color") ?? "#000",
+                  halo: map.getPaintProperty(l.id, "text-halo-color") ?? "#fff" });
+    map.moveLayer(l.id);
   }
-  // Haltestellen und Beschriftungen bleiben über den Gebäuden
-  for (const id of [...poiLayers.map(p => p.id), "path-names", "stops-glow", "stops", "stops-names"])
-    map.moveLayer(id, "veh-label");
-  $("glassy").onchange = applyBuildings;
-  applyBuildings();
-}
-function applyBuildings() {
-  for (const b of buildings) {
-    map.setPaintProperty(b.id, "fill-extrusion-opacity", $("glassy").checked ? 0.35 : b.opacity);
-    // Über dem Nachtschleier müssen die Gebäude selbst dunkel werden
-    map.setPaintProperty(b.id, "fill-extrusion-color", b.color);
-    map.setPaintProperty(b.id, "fill-extrusion-pattern", lastNight > 0.5 ? "windows" : undefined);
-    map.setPaintProperty(b.roof, "fill-extrusion-opacity", $("glassy").checked ? 0.35 : b.opacity);
-    map.setLayoutProperty(b.roof, "visibility", lastNight > 0.5 ? "visible" : "none");
-  }
-}
-
-// ---------- Favoriten ----------
-let sheetRefresh = null;
-const favorites = { stops: store.get("fav.stops", []), routes: store.get("fav.routes", []) };
-const isFavorite = (type, id) => favorites[type].some(f => f.id === id);
-function toggleFavorite(type, item) {
-  favorites[type] = isFavorite(type, item.id) ? favorites[type].filter(f => f.id !== item.id) : [...favorites[type], item];
-  return store.set("fav." + type, favorites[type]);
-}
-function starButton(type, item) {
-  const b = el("button", "", "star");
-  const paint = () => {
-    const on = isFavorite(type, item.id);
-    b.textContent = on ? "★" : "☆";
-    b.setAttribute("aria-label", on ? "Aus Favoriten entfernen" : "Zu Favoriten hinzufügen");
-    b.setAttribute("aria-pressed", String(on));
-  };
-  b.onclick = () => { toggleFavorite(type, item); paint(); };
-  paint();
-  return b;
-}
-function showFavorites() {
-  openSheet("Favoriten");
-  drawPath([], []);
-  sheetRefresh = null;
-  const section = (title, type, open, hint) => {
-    const items = favorites[type].map(item => {
-      const line = el("div", undefined, "fav"), row = el("button", item.name, "row"), remove = el("button", "✕", "star");
-      row.onclick = () => open(item);
-      remove.setAttribute("aria-label", item.name + " entfernen");
-      remove.onclick = () => { toggleFavorite(type, item); showFavorites(); };
-      line.append(row, remove);
-      return line;
-    });
-    return [el("h3", title), ...(items.length ? items : [el("p", hint)])];
-  };
-  $("sheet-body").replaceChildren(
-    ...section("Haltestellen", "stops", f => showStop(f.id, f.name),
-      "Noch keine. Haltestelle antippen und oben auf ☆ drücken."),
-    ...section("Strecken", "routes", f => {
-      setPlace("from", f.from); setPlace("to", f.to);
-      showPlanner().click();          // gleich die aktuellen Verbindungen suchen
-    }, "Noch keine. Im Routenplaner Start und Ziel wählen und speichern."));
-}
-
-// ---------- Probleme melden ----------
-// Die Seite hat keinen Server: Meldungen bleiben in diesem Browser und lassen sich weitergeben
-const CATEGORIES = ["Überfüllt", "Verschmutzt", "Defekt (Tür, Sitz, Fenster)", "Heizung / Klimaanlage",
-  "Aufzug / Rolltreppe defekt", "Nicht barrierefrei", "Fahrt ausgefallen", "Anzeige oder Durchsage falsch",
-  "Haltestelle beschädigt", "WC defekt", "Sicherheit / Belästigung", "Sonstiges"];
-function showReport() {
-  const about = follow ? "Linie " + (shown.get(follow.id)?.name || "")
-    : !$("sheet").hidden ? $("sheet-title").textContent.replace(/[★☆]/g, "").trim() : "";
-  openSheet("Melden");
-  drawPath([], []);
-  let category = null;
-  const cats = el("div", undefined, "cats");
-  const warn = el("p", "In Notfällen sofort 110 oder 112 anrufen.");
-  warn.hidden = true;
-  cats.append(...CATEGORIES.map(name => {
-    const b = el("button", name);
-    b.type = "button"; b.setAttribute("aria-pressed", "false");
-    b.onclick = () => {
-      category = name;
-      cats.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
-      warn.hidden = !name.startsWith("Sicherheit");
-      note.textContent = "";
-    };
-    return b;
-  }));
-  const where = el("input"); where.type = "text"; where.placeholder = "Linie oder Haltestelle";
-  where.setAttribute("aria-label", where.placeholder);
-  where.value = ["Favoriten", "Route planen", "Melden"].includes(about) ? "" : about;
-  const text = el("textarea"); text.placeholder = "Beschreibung (freiwillig)";
-  text.setAttribute("aria-label", "Beschreibung");
-  const send = el("button", "Meldung speichern und teilen", "primary"), note = el("p");
-  const history = el("div");
-  const format = r => "Meldung: " + r.category + (r.where ? "\nOrt: " + r.where : "") +
-    "\nZeit: " + new Date(r.time).toLocaleString("de-DE") + (r.text ? "\n" + r.text : "");
-  const share = async r => {
-    try {
-      if (navigator.share) return await navigator.share({ title: "Meldung Nahverkehr", text: format(r) });
-      await navigator.clipboard.writeText(format(r));
-      note.textContent = "In die Zwischenablage kopiert.";
-    } catch (e) {
-      if (e.name !== "AbortError") note.textContent = "Teilen nicht möglich. Die Meldung steht unten.";
-    }
-  };
-  const list = () => {
-    const items = store.get("reports", []);
-    history.replaceChildren(...(items.length ? [el("h3", "Meine Meldungen")] : []), ...items.map(r => {
-      const line = el("div", undefined, "fav"), row = el("button", undefined, "row"), remove = el("button", "✕", "star");
-      const info = el("span", r.category + (r.where ? " · " + r.where : ""), "dest");
-      info.append(el("small", new Date(r.time).toLocaleString("de-DE") + (r.text ? " · " + r.text : "")));
-      row.append(info);
-      row.onclick = () => share(r);
-      remove.setAttribute("aria-label", "Meldung löschen");
-      remove.onclick = () => { store.set("reports", store.get("reports", []).filter(x => x.time !== r.time)); list(); };
-      line.append(row, remove);
-      return line;
-    }));
-  };
-  send.onclick = () => {
-    if (!category) return note.textContent = "Bitte zuerst eine Kategorie wählen.";
-    const r = { category, where: where.value.trim(), text: text.value.trim(), time: new Date().toISOString() };
-    const saved = store.set("reports", [r, ...store.get("reports", [])].slice(0, 30));
-    note.textContent = saved ? "Gespeichert." : "Speichern in diesem Browser nicht möglich.";
-    list();
-    share(r);
-  };
-  $("sheet-body").replaceChildren(el("p", "Die Meldung geht nicht automatisch an den Verkehrsbetrieb. Du kannst sie speichern und selbst weitergeben."),
-    cats, warn, where, text, send, note, history);
-  list();
-}
-$("report").onclick = showReport;
-
-// ---------- Auffrischen ohne Neuladen: Ausschnitt, Filter und Verfolgung bleiben ----------
-function refreshData(button) {
-  button.disabled = true;
-  button.classList.add("spin");
-  setTimeout(() => { button.disabled = false; button.classList.remove("spin"); }, 3000);
-  load(); loadStops();
-  if (!$("sheet").hidden && sheetRefresh) sheetRefresh();
-}
-// ---------- Kartenebenen ----------
-function initExtras() {
-  map.addSource("path", { type: "geojson", data: EMPTY });
-  map.addSource("stops", { type: "geojson", data: EMPTY });
-  // Beschriftungen und POI-Symbole der Grundkarte über den Nachtschleier heben
-  for (const l of map.getStyle().layers) {
-    if (l.type !== "symbol" || !["poi", "transportation_name", "place"].includes(l["source-layer"])) continue;
-    poiLayers.push({ id: l.id, color: map.getPaintProperty(l.id, "text-color") ?? "#000000",
-      halo: map.getPaintProperty(l.id, "text-halo-color") ?? "rgba(0,0,0,0)",
-      width: map.getPaintProperty(l.id, "text-halo-width") ?? 0 });
-    map.moveLayer(l.id, "models");
-  }
-  const add = layer => map.addLayer(layer, "models");
-  const isLine = ["==", ["geometry-type"], "LineString"], isPoint = ["==", ["geometry-type"], "Point"];
-  const round = { "line-cap": "round", "line-join": "round" };
-  add({ id: "path-case", type: "line", source: "path", filter: isLine, layout: round,
-    paint: { "line-color": "#fff", "line-width": 9, "line-opacity": 0.85 } });
-  add({ id: "path-line", type: "line", source: "path", layout: round,
-    filter: ["all", isLine, ["==", ["get", "walk"], false]],
-    paint: { "line-color": ["get", "color"], "line-width": 5 } });
-  add({ id: "path-walk", type: "line", source: "path", filter: ["all", isLine, ["==", ["get", "walk"], true]],
-    paint: { "line-color": ["get", "color"], "line-width": 4, "line-dasharray": [1, 1.5] } });
-  add({ id: "path-stops", type: "circle", source: "path", filter: isPoint,
-    paint: { "circle-radius": ["case", ["==", ["get", "major"], false], 3.5, 7], "circle-color": "#fff",
-             "circle-stroke-width": ["case", ["==", ["get", "major"], false], 2, 4],
-             "circle-stroke-color": ["get", "color"] } });
-  add({ id: "path-names", type: "symbol", source: "path", filter: isPoint, minzoom: 13,
-    layout: { "text-field": ["get", "name"], "text-font": ["Noto Sans Bold"], "text-size": 12,
-              "text-offset": [0, 1.2], "text-anchor": "top" },
-    paint: { "text-color": "#16202a", "text-halo-color": "#fff", "text-halo-width": 2 } });
-  add({ id: "stops-glow", type: "circle", source: "stops",
-    paint: { "circle-radius": 16, "circle-color": "#ffd44d", "circle-blur": 1, "circle-opacity": 0 } });
-  add({ id: "stops", type: "circle", source: "stops",
-    paint: { "circle-radius": 6, "circle-color": "#ffd44d", "circle-stroke-width": 2, "circle-stroke-color": "#1d5f2e" } });
-  add({ id: "stops-names", type: "symbol", source: "stops", minzoom: 15.5,
+  map.addLayer({ id: "shadows", type: "fill", source: "planes", filter: ["==", ["get", "part"], "shadow"],
+    paint: { "fill-color": "#000", "fill-opacity": 0.22 } });
+  map.addLayer({ id: "models", type: "fill-extrusion", source: "planes", filter: ["==", ["get", "part"], "model"],
+    paint: { "fill-extrusion-color": ["get", "color"], "fill-extrusion-base": ["get", "base"],
+             "fill-extrusion-height": ["get", "height"], "fill-extrusion-vertical-gradient": false } });
+  map.addLayer({ id: "names", type: "symbol", source: "planes", filter: ["==", ["get", "part"], "label"],
     layout: { "text-field": ["get", "name"], "text-font": ["Noto Sans Bold"], "text-size": 11,
-              "text-offset": [0, 1], "text-anchor": "top" },
+              "text-offset": [0, 1.2], "text-anchor": "top" },
     paint: { "text-color": "#16202a", "text-halo-color": "#fff", "text-halo-width": 1.5 } });
-
-  // Antippen: zuerst Fahrzeuge, dann Haltestellen (mit Spielraum für den Finger)
-  map.on("click", e => {
-    const { x, y } = e.point, area = [[x - 12, y - 12], [x + 12, y + 12]];
-    const hit = pick(e.point);
-    if (hit) return startFollow(hit);
-    const stop = map.queryRenderedFeatures(area, { layers: ["stops", "path-stops"] })[0];
-    if (!stop) return;
-    if (stop.properties.id) return showStop(stop.properties.id, stop.properties.name);
-    const near = map.queryRenderedFeatures(area, { layers: ["stops"] })[0];
-    if (near) showStop(near.properties.id, near.properties.name);
+  ready = true;
+  // Antippen: am Modell oder an der Beschriftung (mit Spielraum für den Finger)
+  map.on("click", ev => {
+    const { x, y } = ev.point;
+    const hit = map.queryRenderedFeatures([[x - 16, y - 16], [x + 16, y + 16]], { layers: ["models", "names"] })[0];
+    if (!hit) return;
+    follow = { id: hit.properties.id }; holdUntil = 0; nextFetch = Math.min(nextFetch, Date.now() + 2000);
+    $("follow").hidden = false; $("panel").classList.add("closed");
   });
-  map.on("mousemove", e => { if (!COARSE && pick(e.point)) map.getCanvas().style.cursor = "pointer"; else if (!COARSE) map.getCanvas().style.cursor = ""; });
-  for (const id of ["stops"]) {
-    map.on("mouseenter", id, () => map.getCanvas().style.cursor = "pointer");
-    map.on("mouseleave", id, () => map.getCanvas().style.cursor = "");
-  }
-  map.on("moveend", e => { if (e.follow) return; clearTimeout(stopTimer); stopTimer = setTimeout(loadStops, 700); });
-  $("sheet-close").onclick = closeSheet;
-  $("favorites").onclick = showFavorites;
-  $("refresh").onclick = () => refreshData($("refresh"));
-  initFollow();
-  loadStops();
-}
-
-// Nachts: Haltestellen leuchten, POIs und Namen hell auf dunklem Grund
-function nightExtras(n) {
-  applyBuildings();
-  const dark = n > 0.5;
-  map.setPaintProperty("stops-glow", "circle-opacity", 0.8 * n);
-  for (const id of ["stops-names", "path-names"]) {
-    map.setPaintProperty(id, "text-color", dark ? "#ffe9a3" : "#16202a");
-    map.setPaintProperty(id, "text-halo-color", dark ? "#000" : "#fff");
-  }
-  for (const p of poiLayers) {
-    map.setPaintProperty(p.id, "text-color", dark ? "#e8eef7" : p.color);
-    map.setPaintProperty(p.id, "text-halo-color", dark ? "#050d22" : p.halo);
-    map.setPaintProperty(p.id, "text-halo-width", dark ? 1.5 : p.width);
-  }
-}
-</script>
-<script>
-if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js");
+  const canvas = map.getCanvasContainer(), touched = () => { lastInput = Date.now(); };
+  canvas.addEventListener("pointerdown", () => { pointerDown = true; touched(); });
+  for (const t of ["pointerup", "pointercancel"]) addEventListener(t, () => { pointerDown = false; holdUntil = Date.now() + 600; });
+  canvas.addEventListener("wheel", () => { holdUntil = Date.now() + 600; touched(); }, { passive: true });
+  document.addEventListener("keydown", touched);
+  map.on("dragstart", ev => { if (ev.originalEvent && follow) stopFollow(); });
+  setInterval(draw, matchMedia("(pointer:coarse)").matches ? 250 : 150);
+  // Nur abrufen, wenn die Seite sichtbar ist und kürzlich benutzt wurde; schont das Kontingent
+  setInterval(() => {
+    if (document.hidden || Date.now() - lastInput > 1200000 || problem.startsWith("Kontingent") && Date.now() < nextFetch) return;
+    const area = viewArea();
+    const moved = lastArea && !follow && distance(area.center, lastArea.center) + area.radius * 1852 / 1.2 > lastArea.radius * 1852 * 1.1;
+    if (Date.now() >= nextFetch || moved && updated && Date.now() - updated > 5000) load();
+  }, 1000);
+  load();
+});
+$("toggle").onclick = () => {
+  const closed = $("panel").classList.toggle("closed");
+  $("toggle").setAttribute("aria-expanded", String(!closed)); lastInput = Date.now();
+};
+$("place").onchange = e => {
+  if (!e.target.value) return;
+  stopFollow(); lastInput = Date.now();
+  map.jumpTo({ center: e.target.value.split(",").map(Number), zoom: 10 });
+};
+$("locate").onclick = () => { stopFollow(); $("panel").classList.add("closed"); locator.trigger(); };
+$("follow-stop").onclick = stopFollow;
 </script>
 </body>
 </html>
