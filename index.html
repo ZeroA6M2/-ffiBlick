@@ -808,12 +808,12 @@ function addEnvironment() {
     layout: { "line-cap": "round", "line-join": "round" },
     paint: { "line-color": "#ffb45a", "line-opacity": 0, "line-blur": 4,
              "line-width": ["interpolate", ["linear"], ["zoom"], 11, 2, 17, 12] } });
-  // Muster für Gebäude mit vereinzelt beleuchteten Fenstern
-  const size = 64, c = document.createElement("canvas"); c.width = c.height = size;
+  // Muster für Gebäude mit wenigen, vereinzelt beleuchteten Fenstern
+  const size = 96, c = document.createElement("canvas"); c.width = c.height = size;
   const g = c.getContext("2d"); g.fillStyle = "#222f4a"; g.fillRect(0, 0, size, size);
-  for (let y = 4; y < size; y += 8) for (let x = 3; x < size; x += 8) {
+  for (let y = 4; y < size; y += 12) for (let x = 4; x < size; x += 12) {
     const r = Math.abs(Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1;
-    g.fillStyle = r > 0.82 ? "#ffd27a" : r > 0.7 ? "#8c7a58" : "#1b2740";
+    g.fillStyle = r > 0.78 ? "#ffd27a" : r > 0.7 ? "#8c7a58" : "#1b2740";
     g.fillRect(x, y, 3, 4);
   }
   map.addImage("windows", g.getImageData(0, 0, size, size));
@@ -1168,13 +1168,37 @@ function initFollow() {
 
 // ---------- Gebäude ----------
 let buildings = [];
+
+// Höhenangabe um einen Wert anheben, auch wenn sie vom Zoom abhängt
+function raise(v, d) {
+  if (v == null) return d;
+  if (typeof v === "number") return v + d;
+  if (Array.isArray(v) && (v[0] === "interpolate" || v[0] === "step") && JSON.stringify(v).includes('["zoom"]')) {
+    const first = v[0] === "interpolate" ? 4 : 2;          // ab hier: Wert, Stufe, Wert, ...
+    return v.map((x, i) => i >= first && (i - first) % 2 === 0 ? raise(x, d) : x);
+  }
+  if (Array.isArray(v)) return ["+", v, d];
+  if (v.stops) return { ...v, stops: v.stops.map(([at, x]) => [at, raise(x, d)]) };
+  if (v.property) return ["+", ["get", v.property], d];
+  return v;
+}
+// Flacher Deckel ohne Muster: Die Fensterfüllung färbt sonst auch die Dächer
+function addRoof(l) {
+  const height = map.getPaintProperty(l.id, "fill-extrusion-height");
+  const roof = { id: l.id + "-roof", type: "fill-extrusion", source: l.source, layout: { visibility: "none" },
+    paint: { "fill-extrusion-color": "#222f4a", "fill-extrusion-base": raise(height, 0),
+             "fill-extrusion-height": raise(height, 0.5), "fill-extrusion-vertical-gradient": false } };
+  for (const key of ["source-layer", "filter", "minzoom", "maxzoom"]) if (l[key] !== undefined) roof[key] = l[key];
+  map.addLayer(roof, "veh-label");
+  return roof.id;
+}
 // Gebäude erst nach den Fahrzeugen zeichnen: Halbdurchsichtig scheinen diese dann durch
 function initBuildings() {
   for (const l of map.getStyle().layers) {
-    if (l.type !== "fill-extrusion" || l.source === "vehicles") continue;
+    if (l.type !== "fill-extrusion" || l.source === "vehicles" || l.id.endsWith("-roof")) continue;
     buildings.push({ id: l.id, color: map.getPaintProperty(l.id, "fill-extrusion-color") ?? "#000000",
-      opacity: map.getPaintProperty(l.id, "fill-extrusion-opacity") ?? 1 });
-    map.moveLayer(l.id, "veh-label");
+      opacity: map.getPaintProperty(l.id, "fill-extrusion-opacity") ?? 1, roof: addRoof(l) });
+    map.moveLayer(l.id, "veh-label");          // Deckel liegt darunter und wird zuerst gezeichnet
   }
   // Haltestellen und Beschriftungen bleiben über den Gebäuden
   for (const id of [...poiLayers.map(p => p.id), "path-names", "stops-glow", "stops", "stops-names"])
@@ -1188,6 +1212,8 @@ function applyBuildings() {
     // Über dem Nachtschleier müssen die Gebäude selbst dunkel werden
     map.setPaintProperty(b.id, "fill-extrusion-color", b.color);
     map.setPaintProperty(b.id, "fill-extrusion-pattern", lastNight > 0.5 ? "windows" : undefined);
+    map.setPaintProperty(b.roof, "fill-extrusion-opacity", $("glassy").checked ? 0.35 : b.opacity);
+    map.setLayoutProperty(b.roof, "visibility", lastNight > 0.5 ? "visible" : "none");
   }
 }
 
