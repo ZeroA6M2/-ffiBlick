@@ -108,10 +108,16 @@
   body.following #sheet{bottom:130px}
   @media (max-width:600px){
     #sheet{left:0;right:0;top:auto;bottom:0;width:auto;max-width:none;height:48%;border-radius:26px 26px 0 0;padding:8px 20px calc(30px + env(safe-area-inset-bottom))}
-    #grab{display:block;width:38px;height:4px;border-radius:2px;background:#8886;margin:0 auto 10px;flex:none}
+    #grab{display:block;width:100%;height:24px;margin:-8px 0 0;flex:none;position:relative;cursor:grab}
+    #grab::after{content:"";position:absolute;left:50%;top:10px;width:44px;height:5px;margin-left:-22px;border-radius:3px;background:#8889}
+    #grab,#sheet header{touch-action:none;user-select:none;-webkit-user-select:none}
+    #sheet{transition:height .2s ease}
+    #sheet.dragging{transition:none}
     body.sheet-open #fabs{display:none}
     body.planning #sheet{height:68%}
     body.sheet-open #follow{bottom:calc(48% + 8px)}
+    body.sheet-min #sheet{height:calc(190px + env(safe-area-inset-bottom));padding-bottom:calc(14px + env(safe-area-inset-bottom))}
+    body.sheet-min #follow{bottom:calc(198px + env(safe-area-inset-bottom))}
     body.following #sheet{bottom:0;height:calc(132px + env(safe-area-inset-bottom))}
     body.sheet-open.following #follow{bottom:calc(132px + env(safe-area-inset-bottom))}
   }
@@ -226,7 +232,7 @@
 </div>
 <div id="follow" class="glass" hidden><span id="follow-text"></span><button id="follow-stop" aria-label="Verfolgen beenden">✕</button></div>
 <div id="sheet" class="glass" hidden>
-  <div id="grab"></div>
+  <div id="grab" role="button" tabindex="0" aria-label="Fenster verkleinern oder vergrößern"></div>
   <header><h2 id="sheet-title"></h2><button id="sheet-close" aria-label="Schließen">✕</button></header>
   <div id="sheet-body"></div>
 </div>
@@ -234,6 +240,7 @@
 "use strict";
 const API = "https://api.transitous.org/api/v6/map/trips";
 const MIN_ZOOM = 11.5, REFRESH_MS = 30000;
+const WALK_SPEED = 1.4; // Meter pro Sekunde
 const BUS = new Set(["BUS", "COACH"]);
 // Verkehrsmittel der Schnittstelle -> Schalter; alles andere (Fähren, Flüge ...) bleibt außen vor
 const KIND = { BUS: "bus", COACH: "bus", TRAM: "tram", SUBWAY: "ubahn", SUBURBAN: "sbahn",
@@ -1075,6 +1082,7 @@ function openSheet(title) {
   $("sheet-body").replaceChildren(el("p", "Wird geladen …"));
   $("sheet").hidden = false;
   document.body.classList.add("sheet-open");
+  document.body.classList.remove("sheet-min");
   $("panel").classList.add("closed");
   clearHits();
   document.body.classList.remove("planning");
@@ -1087,12 +1095,13 @@ function closeSheet() {
   load();
   sheetSeq++;
   $("sheet").hidden = true;
-  document.body.classList.remove("sheet-open", "planning");
+  document.body.classList.remove("sheet-open", "planning", "sheet-min");
   drawPath([], []);
 }
 const failed = e => $("sheet-body").replaceChildren(el("p", "Abruf fehlgeschlagen (" + e.message + "). Bitte erneut versuchen."));
 
 // Linien und Halte auf der Karte zeichnen
+let pathBounds = null;
 function drawPath(legs, stops, fit) {
   const features = [];
   const bounds = new maplibregl.LngLatBounds();
@@ -1106,13 +1115,57 @@ function drawPath(legs, stops, fit) {
   for (const s of stops) features.push({ type: "Feature",
     geometry: { type: "Point", coordinates: [s.lon, s.lat] }, properties: { name: s.name, color: s.color, major: s.major !== false && !s.minor } });
   map.getSource("path").setData({ type: "FeatureCollection", features });
-  if (fit && !bounds.isEmpty()) {
+  pathBounds = bounds.isEmpty() ? null : bounds;
+  if (fit) fitPath();
+}
+function fitPath() {
+  if (!pathBounds) return;
     const small = matchMedia("(max-width:600px)").matches;
-    map.fitBounds(bounds, { maxZoom: 16, pitch: 30, duration: 700,
+    map.fitBounds(pathBounds, { maxZoom: 16, pitch: 30, duration: 700,
       // Die Strecke in den freien Bereich über dem Blatt legen
       padding: small ? { top: 100, left: 30, right: 30, bottom: Math.min($("sheet").hidden ? 40 : $("sheet").offsetHeight + 60, innerHeight - 170) }
                      : { top: 130, left: 430, right: 80, bottom: 60 } });
+}
+
+// ---------- Blatt auf dem Handy kleiner ziehen (es verschwindet dabei nicht) ----------
+function setSheetSize(min) {
+  if (document.body.classList.contains("sheet-min") === min) return;
+  document.body.classList.toggle("sheet-min", min);
+  setTimeout(fitPath, 250); // Strecke in die neue freie Fläche rücken
+}
+{
+  const sheet = $("sheet"), grab = $("grab"), zones = [grab, sheet.querySelector("header")];
+  let drag = null;
+  const active = () => matchMedia("(max-width:600px)").matches && !document.body.classList.contains("following");
+  const end = e => {
+    if (!drag) return;
+    const dy = e.clientY - drag.y, min = document.body.classList.contains("sheet-min");
+    sheet.classList.remove("dragging");
+    sheet.style.height = "";
+    if (Math.abs(dy) > 40) setSheetSize(dy > 0);
+    else if (Math.abs(dy) < 6 && (drag.zone === grab || min)) setSheetSize(!min); // Antippen
+    drag = null;
+  };
+  for (const zone of zones) {
+    zone.addEventListener("pointerdown", e => {
+      if (!active() || e.target.closest("button")) return;
+      drag = { y: e.clientY, height: sheet.offsetHeight, zone };
+      zone.setPointerCapture(e.pointerId);
+    });
+    zone.addEventListener("pointermove", e => {
+      if (!drag) return;
+      const full = innerHeight * (document.body.classList.contains("planning") ? 0.68 : 0.48);
+      sheet.classList.add("dragging");
+      sheet.style.height = Math.min(full, Math.max(190, drag.height - (e.clientY - drag.y))) + "px";
+    });
+    zone.addEventListener("pointerup", end);
+    zone.addEventListener("pointercancel", end);
   }
+  grab.addEventListener("keydown", e => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    e.preventDefault();
+    setSheetSize(!document.body.classList.contains("sheet-min"));
+  });
 }
 
 // ---------- Ausgewählte Fahrt: das Fahrzeug aus den Fahrtdaten selbst berechnen ----------
@@ -1437,7 +1490,7 @@ function showPlanner() {
       const ok = await resolvePlace("from") && await resolvePlace("to");
       if (!current()) return;
       if (!ok) return missing();
-      const q = { fromPlace: places.from.value, toPlace: places.to.value, arriveBy: arrive.value };
+      const q = { fromPlace: places.from.value, toPlace: places.to.value, arriveBy: arrive.value, pedestrianSpeed: WALK_SPEED };
       if (time.value) q.time = new Date(time.value).toISOString();
       const list = el("div"), more = el("button", "Spätere Verbindungen laden", "more"), note = el("p");
       more.type = "button";
