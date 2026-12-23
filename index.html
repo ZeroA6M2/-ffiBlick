@@ -63,6 +63,13 @@
   #follow[hidden]{display:none}
   #follow-text{white-space:pre-line}
   #follow button{width:40px;height:40px;margin:0;flex:none;background:#223248;color:#fff;border-color:#3b4f6b}
+  #sheet h3{font-size:14px;margin:10px 0 4px}
+  #sheet .fav{display:flex;gap:6px;align-items:flex-start}
+  #sheet button.star{width:40px;height:40px;flex:none;margin:0 0 4px;padding:0;font-size:20px}
+  #sheet-title .star{vertical-align:middle}
+  .refresh{font-size:20px;line-height:1;color:#16202a}
+  .refresh.spin{animation:turn .8s linear infinite}
+  @keyframes turn{to{transform:rotate(360deg)}}
 </style>
 </head>
 <body>
@@ -85,6 +92,7 @@
     <option value="9.7320,52.3759">Hannover</option>
   </select>
   <button id="route" class="primary">Route planen</button>
+  <button id="favorites">★ Favoriten</button>
   <button id="locate">Zu meinem Standort</button>
   <input type="text" id="line" placeholder="Linie filtern, z. B. 136" aria-label="Linie filtern">
   <div id="kinds">
@@ -128,12 +136,28 @@ const status = t => { $("status").textContent = t; };
 
 if (!window.maplibregl) status("Die Kartenbibliothek konnte nicht geladen werden. Bist du online?");
 
+// Speicher kann gesperrt sein (z. B. privates Fenster): dann ohne Merken weiterarbeiten
+const store = {
+  get(key, fallback) { try { return JSON.parse(localStorage.getItem("busblick." + key)) ?? fallback; } catch (e) { return fallback; } },
+  set(key, value) { try { localStorage.setItem("busblick." + key, JSON.stringify(value)); return true; } catch (e) { return false; } }
+};
+const saved = store.get("view", null);
 const map = new maplibregl.Map({
   container: "map",
   style: "https://tiles.openfreemap.org/styles/liberty",
   center: [6.9583, 50.9413], zoom: 17, pitch: 60, bearing: -20, maxPitch: 75, hash: true,
-  attributionControl: false
+  attributionControl: false,
+  // Ein Ausschnitt in der Adresse (hash) hat Vorrang vor dem gemerkten
+  ...(saved && !location.hash ? saved : {})
 });
+map.on("moveend", () => { const c = map.getCenter(); store.set("view",
+  { center: [c.lng, c.lat], zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing() }); });
+const settings = ["k-bus", "k-tram", "k-ubahn", "k-sbahn", "k-train", "glassy", "daytime"];
+for (const id of settings) {
+  const input = $(id), box = input.type === "checkbox", value = store.get(id, null);
+  if (value !== null) input[box ? "checked" : "value"] = value;
+  input.addEventListener("change", () => store.set(id, box ? input.checked : input.value));
+}
 map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "top-right");
 // Blauer Punkt mit Genauigkeitskreis, der sich beim Gehen mitbewegt
 const locator = new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true },
@@ -658,6 +682,7 @@ function badge(o) {
 
 // Seitenfenster: gibt eine Funktion zurück, die meldet, ob der Inhalt noch aktuell ist
 function openSheet(title) {
+  sheetRefresh = null;
   lineFocus = null;
   const seq = ++sheetSeq;
   $("sheet-title").replaceChildren(title);
@@ -667,6 +692,7 @@ function openSheet(title) {
   return () => seq === sheetSeq;
 }
 function closeSheet() {
+  sheetRefresh = null;
   lineFocus = null;
   load();
   sheetSeq++;
@@ -698,7 +724,7 @@ function drawPath(legs, stops, fit) {
 }
 
 // Linienverlauf eines Fahrzeugs oder einer Abfahrt
-async function showTrip(tripId, name, mode) {
+async function showTrip(tripId, name, mode, keepView) {
   const current = openSheet("Linie " + name);
   stopFollow();
   lineFocus = { name, mode };
@@ -710,7 +736,8 @@ async function showTrip(tripId, name, mode) {
     const stops = legs.flatMap(l => [l.from, ...(l.intermediateStops || []), l.to]
       .map(s => ({ ...s, color: lineColor(l) })))
       .filter((s, i, a) => !i || s.stopId !== a[i - 1].stopId);
-    drawPath(legs, stops, true);
+    drawPath(legs, stops, !keepView);
+    sheetRefresh = () => showTrip(tripId, name, mode, true);
     const head = el("p");
     head.append(badge(legs[0]), " nach " + (legs[0].headsign || stops[stops.length - 1].name));
     const list = el("div");
@@ -729,6 +756,8 @@ async function showTrip(tripId, name, mode) {
 async function showStop(stopId, name) {
   const current = openSheet(name);
   drawPath([], []);
+  $("sheet-title").replaceChildren(starButton("stops", { id: stopId, name }), " " + name);
+  sheetRefresh = () => showStop(stopId, name);
   try {
     const data = await api("v6/stoptimes", { stopId, n: "20" });
     if (!current()) return;
@@ -817,7 +846,17 @@ function showPlanner() {
   arrive.add(new Option("Abfahrt (leer = jetzt)", "false"));
   arrive.add(new Option("Ankunft", "true"));
   const go = el("button", "Verbindungen suchen", "primary"), out = el("div");
+  const keep = el("button", "☆ Strecke als Favorit speichern");
+  keep.onclick = () => {
+    if (!places.from || !places.to) return out.replaceChildren(el("p", "Bitte Start und Ziel aus den Vorschlägen wählen."));
+    const item = { id: places.from.value + ">" + places.to.value, from: places.from, to: places.to,
+                   name: places.from.label + " → " + places.to.label };
+    if (!isFavorite("routes", item.id) && !toggleFavorite("routes", item))
+      return keep.textContent = "Speichern in diesem Browser nicht möglich";
+    keep.textContent = "★ Gespeichert";
+  };
   go.onclick = async () => {
+    sheetRefresh = () => go.click();
     if (!places.from || !places.to) return out.replaceChildren(el("p", "Bitte Start und Ziel aus den Vorschlägen wählen."));
     const current = (s => () => s === sheetSeq)(sheetSeq);
     out.replaceChildren(el("p", "Suche läuft …"));
@@ -830,7 +869,8 @@ function showPlanner() {
       out.replaceChildren(...(all.length ? all.map(itinerary) : [el("p", "Keine Verbindung gefunden.")]));
     } catch (e) { if (current()) out.replaceChildren(el("p", "Abruf fehlgeschlagen (" + e.message + ").")); }
   };
-  $("sheet-body").replaceChildren(from, here, placeField("to", "Nach: Adresse oder Haltestelle"), arrive, time, go, out);
+  $("sheet-body").replaceChildren(from, here, placeField("to", "Nach: Adresse oder Haltestelle"), arrive, time, go, keep, out);
+  return go;
 }
 
 function itinerary(it) {
@@ -935,6 +975,69 @@ function applyBuildings() {
   }
 }
 
+// ---------- Favoriten ----------
+let sheetRefresh = null;
+const favorites = { stops: store.get("fav.stops", []), routes: store.get("fav.routes", []) };
+const isFavorite = (type, id) => favorites[type].some(f => f.id === id);
+function toggleFavorite(type, item) {
+  favorites[type] = isFavorite(type, item.id) ? favorites[type].filter(f => f.id !== item.id) : [...favorites[type], item];
+  return store.set("fav." + type, favorites[type]);
+}
+function starButton(type, item) {
+  const b = el("button", "", "star");
+  const paint = () => {
+    const on = isFavorite(type, item.id);
+    b.textContent = on ? "★" : "☆";
+    b.setAttribute("aria-label", on ? "Aus Favoriten entfernen" : "Zu Favoriten hinzufügen");
+    b.setAttribute("aria-pressed", String(on));
+  };
+  b.onclick = () => { toggleFavorite(type, item); paint(); };
+  paint();
+  return b;
+}
+function showFavorites() {
+  openSheet("Favoriten");
+  drawPath([], []);
+  sheetRefresh = null;
+  const section = (title, type, open, hint) => {
+    const items = favorites[type].map(item => {
+      const line = el("div", undefined, "fav"), row = el("button", item.name, "row"), remove = el("button", "✕", "star");
+      row.onclick = () => open(item);
+      remove.setAttribute("aria-label", item.name + " entfernen");
+      remove.onclick = () => { toggleFavorite(type, item); showFavorites(); };
+      line.append(row, remove);
+      return line;
+    });
+    return [el("h3", title), ...(items.length ? items : [el("p", hint)])];
+  };
+  $("sheet-body").replaceChildren(
+    ...section("Haltestellen", "stops", f => showStop(f.id, f.name),
+      "Noch keine. Haltestelle antippen und oben auf ☆ drücken."),
+    ...section("Strecken", "routes", f => {
+      places.from = f.from; places.to = f.to;
+      showPlanner().click();          // gleich die aktuellen Verbindungen suchen
+    }, "Noch keine. Im Routenplaner Start und Ziel wählen und speichern."));
+}
+
+// ---------- Auffrischen ohne Neuladen: Ausschnitt, Filter und Verfolgung bleiben ----------
+function refreshData(button) {
+  button.disabled = true;
+  button.classList.add("spin");
+  setTimeout(() => { button.disabled = false; button.classList.remove("spin"); }, 3000);
+  load(); loadStops();
+  if (!$("sheet").hidden && sheetRefresh) sheetRefresh();
+}
+const refreshControl = {
+  onAdd() {
+    const box = el("div", undefined, "maplibregl-ctrl maplibregl-ctrl-group"), b = el("button", "↻", "refresh");
+    b.type = "button"; b.title = "Daten auffrischen"; b.setAttribute("aria-label", b.title);
+    b.onclick = () => refreshData(b);
+    box.append(b);
+    return box;
+  },
+  onRemove() {}
+};
+
 // ---------- Kartenebenen ----------
 function initExtras() {
   map.addSource("path", { type: "geojson", data: EMPTY });
@@ -991,7 +1094,9 @@ function initExtras() {
   }
   map.on("moveend", e => { if (e.follow) return; clearTimeout(stopTimer); stopTimer = setTimeout(loadStops, 700); });
   $("sheet-close").onclick = closeSheet;
-  $("route").onclick = showPlanner;
+  $("route").onclick = () => showPlanner();
+  $("favorites").onclick = showFavorites;
+  map.addControl(refreshControl, "top-right");
   initFollow();
   loadStops();
 }
