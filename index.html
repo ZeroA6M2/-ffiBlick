@@ -26,15 +26,27 @@
   .glass{background:var(--bg);color:var(--text);border:1px solid var(--edge);box-shadow:var(--shadow);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
   #top{position:absolute;top:calc(12px + env(safe-area-inset-top));left:12px;right:12px;max-width:390px;z-index:5;pointer-events:none}
   #top>*{pointer-events:auto}
-  #searchbar{display:flex;align-items:center;gap:12px;height:52px;border-radius:26px;padding:0 7px 0 18px}
-  #searchbar>svg{color:var(--muted)}
-  #search{flex:1;min-width:0;border:0;background:none;outline:none;font-size:16px}
-  #search::placeholder{color:var(--muted)}
-  #route{width:38px;height:38px;border-radius:50%;background:var(--strong);color:var(--on-strong);display:flex;align-items:center;justify-content:center;flex:none}
-  #hits{margin-top:8px;border-radius:18px;padding:4px 16px;max-height:45vh;overflow:auto}
-  #hits button{display:block;width:100%;text-align:left;padding:11px 0;border-bottom:1px solid var(--line)}
-  #hits button:last-child{border-bottom:0}
-  #hits p{margin:10px 0}
+  #routecard{border-radius:22px;padding:6px 8px 6px 16px}
+  #fields{display:flex;align-items:center;gap:6px}
+  #card-fields{flex:1;min-width:0}
+  #card-fields>div+div{border-top:1px solid var(--line)}
+  #card-fields input{width:100%;border:0;background:none;outline:none;font-size:16px;height:42px;padding:0 0 0 20px;text-overflow:ellipsis}
+  #card-fields input::placeholder{color:var(--muted)}
+  #card-fields>div{position:relative}
+  #card-fields>div::before{content:"";position:absolute;left:0;top:16px;width:6px;height:6px;border:2px solid var(--muted);border-radius:50%}
+  #card-fields>div+div::before{border-radius:2px;border-color:var(--text)}
+  #card-fields .hits{max-height:35vh;overflow:auto}
+  #card-fields .hits:not(:empty){border-top:1px solid var(--line)}
+  #card-fields .hits button{display:block;width:100%;text-align:left;padding:10px 0 10px 20px}
+  .swap{width:36px;height:36px;flex:none;border-radius:50%;background:var(--soft);display:flex;align-items:center;justify-content:center}
+  .swap svg{width:18px;height:18px}
+  #calc{display:none;width:100%;height:40px;margin:4px 0 2px -4px;border-radius:14px;background:var(--strong);color:var(--on-strong);font-weight:600}
+  #routecard.filled #calc{display:block}
+  body.planning #routecard{display:none}
+  .swaprow{display:flex;gap:8px;margin:0 0 8px}
+  #sheet .swaprow button{min-height:44px;border-radius:12px;background:var(--soft)}
+  #sheet .swaprow .here{flex:1}
+  #sheet .swaprow .swap{width:44px;height:44px;border-radius:12px}
   #kinds{display:flex;gap:6px;overflow-x:auto;padding:10px 2px 14px;margin:0 -2px;scrollbar-width:none}
   #kinds::-webkit-scrollbar{display:none}
   #kinds label{display:flex;align-items:center;gap:6px;flex:none;box-shadow:0 2px 6px #0000001f;border-radius:20px;padding:7px 10px;font-size:12px;font-weight:600;cursor:pointer;user-select:none}
@@ -59,7 +71,7 @@
   #panel label{display:flex;align-items:center;gap:10px;margin:2px 0 10px}
   #panel input[type=checkbox]{width:20px;height:20px;margin:0}
   #status{font-size:12px;color:var(--muted)}
-  #sheet{position:absolute;left:12px;top:calc(130px + env(safe-area-inset-top));bottom:36px;width:390px;max-width:calc(100% - 24px);display:flex;flex-direction:column;border-radius:24px;padding:14px 20px;z-index:5;box-sizing:border-box}
+  #sheet{position:absolute;left:12px;top:calc(var(--top, 170px) + 4px);bottom:36px;width:390px;max-width:calc(100% - 24px);display:flex;flex-direction:column;border-radius:24px;padding:14px 20px;z-index:5;box-sizing:border-box}
   #grab{display:none}
   header{display:flex;align-items:center;justify-content:space-between;gap:8px}
   #sheet h2{font-size:20px;line-height:1.25;margin:0}
@@ -81,7 +93,7 @@
   .card{border-bottom:1px solid var(--line);padding:6px 0 10px}
   #sheet input,#sheet select{width:100%;font-size:16px;min-height:44px;margin:0 0 8px;padding:6px 10px;border:1px solid var(--line);border-radius:12px;background:var(--soft)}
   body.night #sheet input,body.night #sheet select{color-scheme:dark}
-  #sheet-body>button:not(.row),#sheet-body>div:not(.fav)>button:not(.row){width:100%;min-height:44px;margin:0 0 8px;border-radius:12px;background:var(--soft)}
+  #sheet-body>button:not(.row),#sheet-body>div:not(.fav):not(.swaprow)>button:not(.row){width:100%;min-height:44px;margin:0 0 8px;border-radius:12px;background:var(--soft)}
   #sheet-body>button.primary{background:var(--strong);color:var(--on-strong);font-weight:600}
   #sheet .fav{display:flex;gap:6px;align-items:center}
   #sheet .fav .row{flex:1;width:auto}
@@ -98,12 +110,13 @@
     #sheet{left:0;right:0;top:auto;bottom:0;width:auto;max-width:none;height:48%;border-radius:26px 26px 0 0;padding:8px 20px calc(30px + env(safe-area-inset-bottom))}
     #grab{display:block;width:38px;height:4px;border-radius:2px;background:#8886;margin:0 auto 10px;flex:none}
     body.sheet-open #fabs{display:none}
+    body.planning #sheet{height:68%}
     body.sheet-open #follow{bottom:calc(48% + 8px)}
     body.following #sheet{bottom:0}
   }
   @media (max-height:500px){
     #sheet{top:calc(70px + env(safe-area-inset-top));bottom:8px}
-    body.sheet-open #kinds{display:none}
+    body.sheet-open #top{display:none}
     #fabs{flex-direction:row;bottom:28px}
     #panel{right:14px;bottom:82px;max-height:calc(100% - 100px)}
   }
@@ -115,9 +128,11 @@
 <body>
 <div id="map"></div>
 <div id="top">
-  <div id="searchbar" class="glass"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="search" type="search" placeholder="Haltestelle oder Adresse" aria-label="Haltestelle oder Adresse suchen" autocomplete="off">
-    <button id="route" aria-label="Route planen" title="Route planen"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="5" r="2.5"/><path d="M8.5 19H15a3.5 3.5 0 000-7H9a3.5 3.5 0 010-7h6.500"/></svg></button></div>
-  <div id="hits" class="glass" hidden></div>
+  <div id="routecard" class="glass">
+    <div id="fields"><div id="card-fields"></div>
+      <button class="swap" id="swap" type="button" aria-label="Start und Ziel tauschen" title="Start und Ziel tauschen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M7 4L3 8M7 4l4 4M17 20V4M17 20l-4-4M17 20l4-4"/></svg></button></div>
+    <button id="calc" type="button">Route berechnen</button>
+  </div>
   <div id="kinds">
     <label class="glass" style="--dot:#8a2a8f"><input type="checkbox" id="k-bus" checked><i></i>Bus</label>
     <label class="glass" style="--dot:#d5243a"><input type="checkbox" id="k-tram" checked><i></i>Tram</label>
@@ -962,7 +977,8 @@ function openSheet(title) {
   $("sheet").hidden = false;
   document.body.classList.add("sheet-open");
   $("panel").classList.add("closed");
-  $("hits").hidden = true;
+  clearHits();
+  document.body.classList.remove("planning");
   return () => seq === sheetSeq;
 }
 function closeSheet() {
@@ -971,7 +987,7 @@ function closeSheet() {
   load();
   sheetSeq++;
   $("sheet").hidden = true;
-  document.body.classList.remove("sheet-open");
+  document.body.classList.remove("sheet-open", "planning");
   drawPath([], []);
 }
 const failed = e => $("sheet-body").replaceChildren(el("p", "Abruf fehlgeschlagen (" + e.message + "). Bitte erneut versuchen."));
@@ -1084,74 +1100,84 @@ async function loadStops() {
   } catch (e) { /* beim nächsten Verschieben neuer Versuch */ }
 }
 
-// ---------- Suche oben ----------
-let searchTimer, searchSeq = 0, marker;
-function pickPlace(m, full) {
-  $("hits").hidden = true;
-  $("search").value = full;
-  $("search").blur();
-  stopFollow();
-  marker?.remove();
-  map.jumpTo({ center: [m.lon, m.lat], zoom: 17 });
-  if (m.type === "STOP") return showStop(m.id, m.name);
-  marker = new maplibregl.Marker({ color: "#111827" }).setLngLat([m.lon, m.lat]).addTo(map);
-  openSheet(full);
-  drawPath([], []);
-  const go = el("button", "Route hierhin", "primary");
-  go.onclick = () => { places.to = { label: full, value: m.lat + "," + m.lon }; showPlanner(); };
-  $("sheet-body").replaceChildren(go);
-}
-$("search").oninput = () => {
-  clearTimeout(searchTimer);
-  const text = $("search").value.trim(), mine = ++searchSeq;
-  if (text.length < 3) { marker?.remove(); $("hits").hidden = true; return; }
-  searchTimer = setTimeout(async () => {
-    try {
-      const c = map.getCenter();
-      const data = await api("v1/geocode", { text, language: "de", place: c.lat + "," + c.lng });
-      if (mine !== searchSeq) return;
-      $("hits").replaceChildren(...data.slice(0, 6).map(m => {
-        const town = (m.areas?.find(a => a.default) || m.areas?.find(a => a.adminLevel === 8))?.name;
-        const street = m.type === "ADDRESS" && m.street ? m.street + " " + (m.houseNumber || "") : m.name;
-        const full = [street.trim(), town].filter(Boolean).join(", ");
-        const row = el("button", full + (m.type === "STOP" ? " (Haltestelle)" : ""));
-        row.onclick = () => pickPlace(m, full);
-        return row;
-      }));
-      if (!data.length) $("hits").replaceChildren(el("p", "Nichts gefunden."));
-    } catch (e) { $("hits").replaceChildren(el("p", "Suche nicht erreichbar.")); }
-    $("hits").hidden = false;
-  }, 450);
-};
-map.on("click", () => { $("hits").hidden = true; $("panel").classList.add("closed"); $("search").blur(); });
+// ---------- Bedienung ----------
+map.on("click", () => { clearHits(); $("panel").classList.add("closed"); document.activeElement?.blur?.(); });
 map.on("rotate", () => { $("compass").hidden = Math.abs(map.getBearing()) < 1; $("compass").firstElementChild.style.transform = "rotate(" + -map.getBearing() + "deg)"; });
 map.once("load", () => map.fire("rotate"));
 $("compass").onclick = () => map.easeTo({ bearing: 0 });
 
 // ---------- Routenplaner ----------
-function placeField(key, label) {
-  const box = el("div"), input = el("input"), hits = el("div");
-  input.type = "text"; input.placeholder = label; input.setAttribute("aria-label", label);
-  input.value = places[key]?.label || "";
+// Start und Ziel gelten für die Karte oben und den Planer gemeinsam
+const texts = { from: "", to: "" };
+const clearHits = () => document.querySelectorAll(".hits").forEach(h => h.replaceChildren());
+function syncPlaces() {
+  for (const input of document.querySelectorAll("input[data-place]")) input.value = texts[input.dataset.place];
+  $("routecard").classList.toggle("filled", !!(texts.from || texts.to));
+}
+function setPlace(key, place) {
+  places[key] = place; texts[key] = place?.label || "";
+  clearHits(); syncPlaces();
+}
+function swapPlaces() {
+  [places.from, places.to] = [places.to, places.from];
+  [texts.from, texts.to] = [texts.to, texts.from];
+  clearHits(); syncPlaces();
+}
+function useLocation(key, button) {
+  const fail = () => { button.textContent = "Standort nicht verfügbar"; };
+  if (!navigator.geolocation) return fail();
+  navigator.geolocation.getCurrentPosition(p =>
+    setPlace(key, { label: "Mein Standort", value: p.coords.latitude + "," + p.coords.longitude }), fail);
+}
+async function findPlaces(text) {
+  const c = map.getCenter();
+  const data = await api("v1/geocode", { text, language: "de", place: c.lat + "," + c.lng });
+  return data.map(m => {
+    const town = (m.areas?.find(a => a.default) || m.areas?.find(a => a.adminLevel === 8))?.name;
+    const street = m.type === "ADDRESS" && m.street ? m.street + " " + (m.houseNumber || "") : m.name;
+    return { label: [street.trim(), town].filter(Boolean).join(", "), stop: m.type === "STOP",
+             value: m.type === "STOP" ? m.id : m.lat + "," + m.lon };
+  });
+}
+// Getippt, aber keinen Vorschlag gewählt: den besten Treffer übernehmen
+async function resolvePlace(key) {
+  if (places[key]) return true;
+  const text = texts[key].trim();
+  if (!text) return false;
+  const best = (await findPlaces(text))[0];
+  if (!best || texts[key].trim() !== text) return false;
+  setPlace(key, { label: best.label, value: best.value });
+  return true;
+}
+function placeField(key, label, submit) {
+  const box = el("div"), input = el("input"), hits = el("div", undefined, "hits");
+  input.type = "text"; input.placeholder = label; input.autocomplete = "off";
+  input.dataset.place = key; input.setAttribute("aria-label", label);
+  input.value = texts[key];
   let timer, seq = 0;
+  input.onfocus = () => {
+    clearHits();
+    if (texts[key]) return;
+    const here = el("button", "Mein Standort", "row");
+    here.type = "button";
+    here.onclick = () => useLocation(key, here);
+    hits.replaceChildren(here);
+  };
+  input.onkeydown = e => { if (e.key === "Enter") { clearTimeout(timer); seq++; input.blur(); submit(); } };
   input.oninput = () => {
-    places[key] = null; clearTimeout(timer);
+    places[key] = null; texts[key] = input.value; clearTimeout(timer);
+    $("routecard").classList.toggle("filled", !!(texts.from || texts.to));
     const text = input.value.trim(), mine = ++seq;
-    if (text.length < 3) return hits.replaceChildren();
+    hits.replaceChildren();
+    if (text.length < 3) return;
     timer = setTimeout(async () => {
       try {
-        const c = map.getCenter();
-        const data = await api("v1/geocode", { text, language: "de", place: c.lat + "," + c.lng });
-        if (mine !== seq) return;
-        hits.replaceChildren(...data.slice(0, 6).map(m => {
-          const town = (m.areas?.find(a => a.default) || m.areas?.find(a => a.adminLevel === 8))?.name;
-          const street = m.type === "ADDRESS" && m.street ? m.street + " " + (m.houseNumber || "") : m.name;
-          const full = [street.trim(), town].filter(Boolean).join(", ");
-          const row = el("button", full + (m.type === "STOP" ? " (Haltestelle)" : ""), "row");
-          row.onclick = () => {
-            places[key] = { label: full, value: m.type === "STOP" ? m.id : m.lat + "," + m.lon };
-            input.value = full; hits.replaceChildren();
-          };
+        const found = await findPlaces(text);
+        if (mine !== seq || places[key] || document.activeElement !== input) return;
+        hits.replaceChildren(...found.slice(0, 5).map(m => {
+          const row = el("button", m.label + (m.stop ? " (Haltestelle)" : ""), "row");
+          row.type = "button";
+          row.onclick = () => setPlace(key, { label: m.label, value: m.value });
           return row;
         }));
       } catch (e) { hits.replaceChildren(el("p", "Adresssuche nicht erreichbar.")); }
@@ -1161,44 +1187,72 @@ function placeField(key, label) {
   return box;
 }
 
+const calculate = () => showPlanner().click();
+$("card-fields").append(placeField("from", "Von: Adresse oder Haltestelle", calculate),
+                        placeField("to", "Nach: Adresse oder Haltestelle", calculate));
+$("calc").onclick = calculate;
+$("swap").onclick = swapPlaces;
+new ResizeObserver(() => {
+  if (!document.querySelector("#top .hits:not(:empty)") && $("top").offsetHeight)
+    document.documentElement.style.setProperty("--top", $("top").offsetTop + $("top").offsetHeight + "px");
+}).observe($("top"));
+
 function showPlanner() {
   openSheet("Route planen");
+  document.body.classList.add("planning");
   drawPath([], []);
-  const from = placeField("from", "Von: Adresse oder Haltestelle");
-  const here = el("button", "Start: mein Standort");
-  here.onclick = () => navigator.geolocation?.getCurrentPosition(p => {
-    places.from = { label: "Mein Standort", value: p.coords.latitude + "," + p.coords.longitude };
-    from.querySelector("input").value = "Mein Standort";
-  }, () => here.textContent = "Standort nicht verfügbar");
+  const submit = () => go.click();
+  const from = placeField("from", "Von: Adresse oder Haltestelle", submit);
+  const here = el("button", "Start: mein Standort", "here");
+  here.onclick = () => useLocation("from", here);
+  const swap = $("swap").cloneNode(true);
+  swap.removeAttribute("id");
   const time = el("input"); time.type = "datetime-local";
   const arrive = el("select");
   arrive.add(new Option("Abfahrt (leer = jetzt)", "false"));
   arrive.add(new Option("Ankunft", "true"));
   const go = el("button", "Verbindungen suchen", "primary"), out = el("div");
   const keep = el("button", "☆ Strecke als Favorit speichern");
-  keep.onclick = () => {
-    if (!places.from || !places.to) return out.replaceChildren(el("p", "Bitte Start und Ziel aus den Vorschlägen wählen."));
+  const missing = () => out.replaceChildren(el("p", "Bitte Start und Ziel eingeben."));
+  swap.onclick = () => {
+    swapPlaces();
+    keep.textContent = "☆ Strecke als Favorit speichern";
+    if (out.childElementCount) go.click();          // Ergebnisse passen sonst nicht mehr
+  };
+  keep.onclick = async () => {
+    try { if (!(await resolvePlace("from") && await resolvePlace("to"))) return missing(); }
+    catch (e) { return missing(); }
     const item = { id: places.from.value + ">" + places.to.value, from: places.from, to: places.to,
                    name: places.from.label + " → " + places.to.label };
     if (!isFavorite("routes", item.id) && !toggleFavorite("routes", item))
       return keep.textContent = "Speichern in diesem Browser nicht möglich";
     keep.textContent = "★ Gespeichert";
   };
+  let run = 0;
   go.onclick = async () => {
     sheetRefresh = () => go.click();
-    if (!places.from || !places.to) return out.replaceChildren(el("p", "Bitte Start und Ziel aus den Vorschlägen wählen."));
-    const current = (s => () => s === sheetSeq)(sheetSeq);
+    const mine = ++run, seq = sheetSeq, current = () => seq === sheetSeq && mine === run;
     out.replaceChildren(el("p", "Suche läuft …"));
-    const q = { fromPlace: places.from.value, toPlace: places.to.value, arriveBy: arrive.value };
-    if (time.value) q.time = new Date(time.value).toISOString();
     try {
+      const ok = await resolvePlace("from") && await resolvePlace("to");
+      if (!current()) return;
+      if (!ok) return missing();
+      const q = { fromPlace: places.from.value, toPlace: places.to.value, arriveBy: arrive.value };
+      if (time.value) q.time = new Date(time.value).toISOString();
       const data = await api("v6/plan", q);
       if (!current()) return;
+      drawPath([], []);
       const all = [...(data.direct || []), ...(data.itineraries || [])];
       out.replaceChildren(...(all.length ? all.map(itinerary) : [el("p", "Keine Verbindung gefunden.")]));
+      // Auf kleinen Bildschirmen direkt zu den Verbindungen springen
+      const body = $("sheet-body");
+      if (body.scrollTop === 0 && matchMedia("(max-width:600px),(max-height:500px)").matches)
+        body.scrollTop = go.getBoundingClientRect().top - body.getBoundingClientRect().top;
     } catch (e) { if (current()) out.replaceChildren(el("p", "Abruf fehlgeschlagen (" + e.message + ").")); }
   };
-  $("sheet-body").replaceChildren(from, here, placeField("to", "Nach: Adresse oder Haltestelle"), arrive, time, go, keep, out);
+  const row = el("div", undefined, "swaprow");
+  row.append(here, swap);
+  $("sheet-body").replaceChildren(from, row, placeField("to", "Nach: Adresse oder Haltestelle", submit), arrive, time, go, keep, out);
   return go;
 }
 
@@ -1375,7 +1429,7 @@ function showFavorites() {
     ...section("Haltestellen", "stops", f => showStop(f.id, f.name),
       "Noch keine. Haltestelle antippen und oben auf ☆ drücken."),
     ...section("Strecken", "routes", f => {
-      places.from = f.from; places.to = f.to;
+      setPlace("from", f.from); setPlace("to", f.to);
       showPlanner().click();          // gleich die aktuellen Verbindungen suchen
     }, "Noch keine. Im Routenplaner Start und Ziel wählen und speichern."));
 }
@@ -1444,7 +1498,6 @@ function initExtras() {
   }
   map.on("moveend", e => { if (e.follow) return; clearTimeout(stopTimer); stopTimer = setTimeout(loadStops, 700); });
   $("sheet-close").onclick = closeSheet;
-  $("route").onclick = () => showPlanner();
   $("favorites").onclick = showFavorites;
   $("refresh").onclick = () => refreshData($("refresh"));
   initFollow();
