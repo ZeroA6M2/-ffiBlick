@@ -249,6 +249,7 @@
   @media (prefers-reduced-motion:reduce){.wild *{animation:none!important}.wild .beam,.wild .flag{display:none}}
   #wild{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(96px + env(safe-area-inset-bottom));z-index:7;display:flex;align-items:center;gap:10px;padding:8px 8px 8px 10px;border-radius:18px;width:min(360px,calc(100% - 24px));box-sizing:border-box}
   #wild[hidden],#catcher[hidden]{display:none}
+  #wild.high{bottom:auto;top:calc(142px + env(safe-area-inset-top))}
   #wild img{width:48px;height:48px;border-radius:12px;background:#141925}
   #wild{animation:w-slide .4s ease-out 1.1s both}
   @keyframes w-slide{from{opacity:0;margin-bottom:-40px}to{opacity:1;margin-bottom:0}}
@@ -2062,6 +2063,7 @@ function animate(t) {
   lastFrame = t;
   const moved = step(false);
   followCamera();
+  placeWild();                                 // Wesen fährt Bild für Bild mit
   if (moved > 0.4) { for (const v of shown.values()) v.drawn = v.pos; map.triggerRepaint(); }
 }
 
@@ -2874,7 +2876,7 @@ const WESEN = [
 ];
 // TESTMODUS: jede Begegnung bringt sofort das passende Wesen. Für den normalen Spielbetrieb auf false setzen.
 const HUNT_TEST = true;
-const HUNT = { reach: HUNT_TEST ? 300 : 150, grace: HUNT_TEST ? 0 : 45000, pause: HUNT_TEST ? 0 : 240000, stay: 30000, rest: 15000, throws: 5 };
+const HUNT = { reach: 150, grace: HUNT_TEST ? 0 : 45000, pause: HUNT_TEST ? 0 : 240000, stay: 30000, rest: 15000, throws: 5 };
 const caughtWesen = () => store.get("wesen", {});
 let hunt = null, catching = null;
 
@@ -2922,12 +2924,10 @@ function startHunt() {
   if (!ride || (ride.demo && !HUNT_TEST) || hunt || !gameOn()) return;
   hunt = { rolled: new Set(), after: Date.now() + HUNT.grace, wild: null };
   hunt.timer = setInterval(huntTick, 1000);
-  map.on("move", placeWild);
 }
 function stopHunt() {
   if (!hunt) return;
   clearInterval(hunt.timer);
-  map.off("move", placeWild);
   removeWild();
   hunt = null;
 }
@@ -2966,6 +2966,7 @@ function appear(id, v, kind, now) {
   const img = el("img");
   img.src = wesenThumb(kind.name); img.alt = "";
   const marker = gameMark("wild", img, v.pos, "Wildes " + kind.name + " fangen", () => openCatch(hunt?.wild));
+  marker.setOffset([0, -44]);                  // die Füße stehen auf dem Fahrzeug
   const node = marker.getElement();
   node.style.setProperty("--c", kind.color);
   // Auftritt: Lichtsäule, Schockringe, Sprung aus dem Boden, Funken
@@ -2984,15 +2985,19 @@ function appear(id, v, kind, now) {
   wildBanner();
   navigator.vibrate?.([80, 60, 80]);
 }
-// Ist das Fahrzeug gerade außerhalb des Bilds, wartet das Wesen am Rand, damit man seinen Auftritt sieht
+// Das Wesen steht genau über seinem Fahrzeug und fährt mit; bei langen Zügen über der Mitte
 function placeWild() {
   const w = hunt?.wild;
   if (!w) return;
-  const pos = shown.get(w.id)?.pos;
-  if (pos) w.pos = pos;
-  const box = map.getContainer(), p = map.project(w.pos);
-  const x = Math.max(56, Math.min(box.clientWidth - 56, p.x)), y = Math.max(box.clientHeight * 0.3, Math.min(box.clientHeight * 0.66, p.y));
-  w.marker.setLngLat(x === p.x && y === p.y ? w.pos : map.unproject([x, y]));
+  const v = shown.get(w.id);
+  if (!v) return;
+  const a = v.cars[0]?.pos, b = v.cars[v.cars.length - 1]?.pos;
+  const pos = a ? [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] : v.pos;
+  w.marker.setLngLat(pos);
+  // Das Banner weicht nach oben aus, bevor es das Wesen verdeckt
+  const y = map.project(pos).y, height = map.getContainer().clientHeight, banner = $("wild");
+  if (y > height - 220) banner.classList.add("high");
+  else if (y < height - 280) banner.classList.remove("high");
 }
 function wildBanner() {
   const w = hunt?.wild;
@@ -3012,7 +3017,7 @@ function wildBanner() {
     $("wild").dataset.id = w.id;
     $("wild").hidden = false;
   }
-  $("wild").querySelector("small").textContent = RARITY[w.kind.rarity].label + " · bei Linie " + w.line + " · " + left + " s";
+  $("wild").querySelector("small").textContent = RARITY[w.kind.rarity].label + " · Linie " + w.line + " · " + left + " s";
 }
 
 // ---------- Das Fangspiel: Schwarzfahrer-Knöllchen wischen, möglichst im kleinen Ring treffen ----------
