@@ -236,6 +236,9 @@
   .wild .beam{left:30px;right:30px;bottom:6px;height:220px;transform-origin:50% 100%;background:linear-gradient(to top,#fff,var(--c) 35%,transparent);border-radius:50% 50% 30% 30%;opacity:0;animation:w-beam 1.4s ease-out .25s both}
   .wild .spark{left:45px;top:54px;width:7px;height:7px;background:#fff;box-shadow:0 0 8px 3px var(--c);transform:rotate(45deg);opacity:0;animation:w-spark .9s ease-out .9s both}
   .wild .flag{left:50%;top:-20px;transform:translateX(-50%);font:900 26px Inter,system-ui,sans-serif;color:#fff;-webkit-text-stroke:2px var(--c);text-shadow:0 2px 6px #0009;animation:w-flag 2.4s ease-out both}
+  .wild.leaving>*{animation:w-leave .45s ease-in forwards!important}
+  @keyframes w-leave{to{opacity:0;transform:scale(.1) translateY(30px)}}
+  #wild button.skip{padding:0;min-width:40px;background:var(--soft);color:var(--text)}
   @keyframes w-born{0%,22%{opacity:0;transform:translateY(34px) scale(.1);filter:brightness(0) invert(1)}45%{opacity:1;transform:translateY(-38px) scale(1.25,1.4);filter:brightness(0) invert(1) drop-shadow(0 0 10px var(--c))}62%{transform:translateY(4px) scale(1.3,.85)}78%{transform:translateY(-14px) scale(.95,1.1)}100%{opacity:1;transform:none}}
   @keyframes w-idle{0%,100%{transform:none}50%{transform:translateY(-7px) scale(1.03)}}
   @keyframes w-hole{from{transform:scale(0)}to{transform:scale(1)}}
@@ -2871,7 +2874,7 @@ const WESEN = [
 ];
 // TESTMODUS: jede Begegnung bringt sofort das passende Wesen. Für den normalen Spielbetrieb auf false setzen.
 const HUNT_TEST = true;
-const HUNT = { reach: HUNT_TEST ? 300 : 150, grace: HUNT_TEST ? 0 : 45000, pause: HUNT_TEST ? 0 : 240000, stay: 60000, throws: 5 };
+const HUNT = { reach: HUNT_TEST ? 300 : 150, grace: HUNT_TEST ? 0 : 45000, pause: HUNT_TEST ? 0 : 240000, stay: 30000, rest: 15000, throws: 5 };
 const caughtWesen = () => store.get("wesen", {});
 let hunt = null, catching = null;
 
@@ -2930,7 +2933,10 @@ function stopHunt() {
 }
 function removeWild() {
   if (!hunt?.wild) return;
-  hunt.wild.marker.remove();
+  const marker = hunt.wild.marker;
+  marker.getElement().classList.add("leaving");           // kurz schrumpfen, dann weg
+  setTimeout(() => marker.remove(), 450);
+  hunt.after = Math.max(hunt.after, Date.now() + HUNT.rest);   // nicht sofort das nächste Wesen
   hunt.wild = null;
   $("wild").hidden = true;
   document.body.classList.remove("wild-on");
@@ -2999,7 +3005,10 @@ function wildBanner() {
     text.append(el("b", w.kind.name), el("small"));
     const go = el("button", "Fangen");
     go.onclick = () => openCatch(hunt?.wild);
-    $("wild").replaceChildren(img, text, go);
+    const skip = el("button", "✕", "skip");
+    skip.setAttribute("aria-label", "Weglaufen");
+    skip.onclick = removeWild;
+    $("wild").replaceChildren(img, text, go, skip);
     $("wild").dataset.id = w.id;
     $("wild").hidden = false;
   }
@@ -3220,9 +3229,8 @@ function closeCatch() {
   dropRenderer(c.renderer, c.stage.scene);
   $("catcher").hidden = true;
   if (c.wild) {
-    // Erledigt (gefangen oder geflohen)? Sonst bleibt das Wesen, bis seine Zeit abläuft
-    if (c.wild === hunt?.wild && (c.wild.over || c.wild.throws <= 0)) removeWild();
-    else if (hunt?.wild) wildBanner();
+    // Gefangen, geflohen oder weggelaufen: die Begegnung ist vorbei
+    if (c.wild === hunt?.wild) removeWild();
   }
   if (!c.wild?.practice && !$("sheet").hidden && $("sheet-title").textContent === "Minigames") showGames();
 }
