@@ -2450,7 +2450,7 @@ async function startRide(tripId, name, mode, to, demo) {
     $("ride").hidden = false;
     $("note").hidden = true;
     document.body.classList.add("riding");
-    rideText("Linie " + name + (demo ? " · Probefahrt ohne GPS\nPunkte zählen nicht" : " · suche deinen Standort …"));
+    rideText("Linie " + name + (demo ? " · Probefahrt ohne GPS\n" + (HUNT_TEST ? "Testmodus: Wesen zählen, Münzen nicht" : "Punkte zählen nicht") : " · suche deinen Standort …"));
     closeSheet();
     if (!demo) ride.watch = navigator.geolocation.watchPosition(
       p => rideFix([p.coords.longitude, p.coords.latitude], p.coords.accuracy, Date.now()),
@@ -2841,7 +2841,7 @@ const WESEN = [
 ];
 // TESTMODUS: jede Begegnung bringt sofort das passende Wesen. Für den normalen Spielbetrieb auf false setzen.
 const HUNT_TEST = true;
-const HUNT = { reach: 150, grace: HUNT_TEST ? 0 : 45000, pause: HUNT_TEST ? 0 : 240000, stay: 60000, throws: 5 };
+const HUNT = { reach: HUNT_TEST ? 300 : 150, grace: HUNT_TEST ? 0 : 45000, pause: HUNT_TEST ? 0 : 240000, stay: 60000, throws: 5 };
 const caughtWesen = () => store.get("wesen", {});
 let hunt = null, catching = null;
 
@@ -2886,7 +2886,7 @@ function wesenThumb(name) {
 }
 
 function startHunt() {
-  if (!ride || ride.demo || hunt || !gameOn()) return;
+  if (!ride || (ride.demo && !HUNT_TEST) || hunt || !gameOn()) return;
   hunt = { rolled: new Set(), after: Date.now() + HUNT.grace, wild: null };
   hunt.timer = setInterval(huntTick, 1000);
 }
@@ -3184,7 +3184,7 @@ function stopGame() {
   $("hud").hidden = true;
   document.body.classList.remove("gaming");
   if (!g.points) return "";
-  return g.points + " Punkte" + (ride?.demo ? " in der Probefahrt (nicht gespeichert)." : " gesammelt.");
+  return g.points + " Punkte" + (ride?.demo ? " in der Probefahrt" + (HUNT_TEST ? " (Münzen nicht gespeichert)." : " (nicht gespeichert).") : " gesammelt.");
 }
 function clearGameMarks() {
   for (const m of game.coinMarks.values()) m.marker.remove();
