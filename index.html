@@ -2839,7 +2839,9 @@ const WESEN = [
   { name: "Nocturn", models: ["nj"], vehicle: "Nightjet", color: "#33459f", rarity: 3 },
   { name: "Moorgul", models: ["flix"], vehicle: "Flixbus", color: "#4f8f1d", rarity: 2 }
 ];
-const HUNT = { reach: 150, grace: 45000, pause: 240000, stay: 60000, throws: 5 };
+// TESTMODUS: jede Begegnung bringt sofort das passende Wesen. Für den normalen Spielbetrieb auf false setzen.
+const HUNT_TEST = true;
+const HUNT = { reach: 150, grace: HUNT_TEST ? 0 : 45000, pause: HUNT_TEST ? 0 : 240000, stay: 60000, throws: 5 };
 const caughtWesen = () => store.get("wesen", {});
 let hunt = null, catching = null;
 
@@ -2913,12 +2915,14 @@ function huntTick() {
     return;
   }
   if (!own || catching || document.hidden || now < hunt.after || !gameActive(now)) return;
+  // Im Testmodus zählt ein Fahrzeug erneut, wenn es zwischendurch außer Reichweite war
+  if (HUNT_TEST) for (const id of hunt.rolled) if (!shown.has(id) || meters(own.pos, shown.get(id).pos) > HUNT.reach * 1.5) hunt.rolled.delete(id);
   for (const [id, v] of shown) {
     if (id === ride.id || hunt.rolled.has(id) || meters(own.pos, v.pos) > HUNT.reach) continue;
     const model = modelFor(id, v.seg, v.name), kind = WESEN.find(w => w.models.includes(model));
     if (!kind) continue;
     hunt.rolled.add(id);                          // jedes Fahrzeug wird nur einmal ausgelost
-    if (Math.random() < RARITY[kind.rarity].appear) return appear(id, v, kind, now);
+    if (HUNT_TEST || Math.random() < RARITY[kind.rarity].appear) return appear(id, v, kind, now);
   }
 }
 function appear(id, v, kind, now) {
