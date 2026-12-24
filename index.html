@@ -228,6 +228,32 @@
   .stats b{display:block;font-size:20px;color:var(--text)}
   .coll{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 10px}
   .coll small{color:var(--muted);margin-left:3px}
+  /* Fahrzeugwesen */
+  .wild{width:64px;height:64px;padding:0;border:3px solid #fff;border-radius:50%;background:#141925;box-shadow:0 0 0 4px var(--c),0 4px 14px #0008;z-index:5;animation:wildin 1s ease-in-out infinite alternate;touch-action:none}
+  .wild img{width:100%;height:100%;border-radius:50%;pointer-events:none}
+  @keyframes wildin{from{box-shadow:0 0 0 3px var(--c),0 4px 14px #0008}to{box-shadow:0 0 0 10px transparent,0 4px 14px #0008}}
+  #wild{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(96px + env(safe-area-inset-bottom));z-index:7;display:flex;align-items:center;gap:10px;padding:8px 8px 8px 10px;border-radius:18px;width:min(360px,calc(100% - 24px));box-sizing:border-box}
+  #wild[hidden],#catcher[hidden]{display:none}
+  #wild img{width:48px;height:48px;border-radius:12px;background:#141925}
+  #wild span{flex:1;font-size:13px;line-height:1.3}
+  #wild b{display:block;font-size:15px}
+  #wild button{min-height:44px;padding:0 18px;border-radius:12px;background:var(--strong);color:var(--on-strong);font-weight:700}
+  #catcher{position:fixed;inset:0;z-index:50;color:#fff;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;background:radial-gradient(ellipse at 50% 42%,var(--c),transparent 72%) #0b0e14;font-family:Inter,system-ui,sans-serif}
+  #catcher canvas{position:absolute;inset:0;width:100%;height:100%}
+  #catch-head{position:absolute;left:0;right:0;top:calc(16px + env(safe-area-inset-top));text-align:center;pointer-events:none;text-shadow:0 1px 6px #000}
+  #catch-head b{display:block;font-size:26px;letter-spacing:1px;text-transform:uppercase}
+  #catch-head span{font-size:13px;opacity:.85}
+  #catch-msg{position:absolute;left:12px;right:12px;bottom:calc(150px + env(safe-area-inset-bottom));text-align:center;font-weight:800;font-size:19px;white-space:pre-line;pointer-events:none;text-shadow:0 1px 6px #000,0 0 3px #000}
+  #catch-ring{position:absolute;border:3px solid;border-radius:50%;pointer-events:none;box-sizing:border-box;filter:drop-shadow(0 0 4px #000)}
+  #catch-ball{position:absolute;left:0;top:0;width:84px;height:84px;margin:-42px 0 0 -42px;border-radius:50%;box-sizing:border-box;border:7px solid #f2b705;background:radial-gradient(circle at 38% 32%,#ff6b6b,#d5141d 55%,#8f0d13);box-shadow:0 6px 18px #0009;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:17px;letter-spacing:1px;cursor:grab}
+  #catch-close{position:absolute;right:14px;bottom:calc(20px + env(safe-area-inset-bottom));min-height:44px;padding:0 16px;border-radius:14px;border:1px solid #fff5;background:#0007;color:#fff;font:600 14px Inter,system-ui,sans-serif}
+  #catch-left{position:absolute;left:16px;bottom:calc(32px + env(safe-area-inset-bottom));font-size:13px;font-weight:700;text-shadow:0 1px 4px #000}
+  body.wild-on #follow{display:none}
+  .dex{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;margin:0 0 10px}
+  #sheet .dex button{display:block;height:auto;padding:6px;border-radius:14px;background:#141925!important;color:#fff!important;font-size:12px;line-height:1.3;text-align:center}
+  .dex img{width:100%;aspect-ratio:1;display:block}
+  .dex button.unknown img{filter:brightness(0) invert(.28)}
+  .dex small{display:block;color:#aab4c5}
 </style>
 </head>
 <body>
@@ -283,6 +309,8 @@
 <div id="follow" class="glass" hidden><span id="follow-text"></span><button id="follow-stop" aria-label="Verfolgen beenden">✕</button></div>
 <div id="ride" class="glass" hidden role="status"><span id="ride-text"></span><button id="ride-stay" hidden>Nein, fahre mit</button><button id="ride-off">Ausgestiegen</button><div id="hud" hidden></div></div>
 <div id="note" class="glass" hidden role="status"></div>
+<div id="wild" class="glass" hidden role="status"></div>
+<div id="catcher" hidden role="dialog" aria-modal="true" aria-label="Fahrzeugwesen fangen"><div id="catch-head"></div><div id="catch-ring" hidden></div><div id="catch-msg" role="status"></div><div id="catch-left"></div><div id="catch-ball" role="button" tabindex="0" aria-label="Fangknopf werfen">STOP</div><button id="catch-close"></button></div>
 <div id="sheet" class="glass" hidden>
   <div id="grab" role="button" tabindex="0" aria-label="Fenster verkleinern oder vergrößern"></div>
   <header><h2 id="sheet-title"></h2><button id="sheet-close" aria-label="Schließen">✕</button></header>
@@ -2390,6 +2418,7 @@ function endRide(message) {
   if (ride.watch !== undefined) navigator.geolocation.clearWatch(ride.watch);
   ride.lock?.release().catch(() => {});
   clearInterval(ride.timer);
+  stopHunt();
   const id = ride.id, result = stopGame();
   if (result) message = (message ? message + " " : "") + result;
   ride = null;
@@ -2432,6 +2461,7 @@ async function startRide(tripId, name, mode, to, demo) {
     draw();
     startFollow(tripId);
     startGame();
+    startHunt();
   } catch (e) { toast("Mitfahren nicht möglich (" + e.message + ")."); }
 }
 
@@ -2533,6 +2563,588 @@ function boardButton(tripId, name, mode, to) {
   return b;
 }
 
+// ---------- Fahrzeugwesen: eigene 3D-Figuren, je eine pro Fahrzeugmodell ----------
+const wesenModel = (() => {
+// Kantige Fahrzeugwesen. y oben, +z Blickrichtung. Jedes Körperteil ist die konvexe Hülle weniger Punkte.
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const INK = "#0b0d12";
+const lam = {}, L_ = c => lam[c] || (lam[c] = new THREE.MeshLambertMaterial({ color: c, side: THREE.DoubleSide }));
+const basic = {}, B_ = c => basic[c] || (basic[c] = new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide }));
+const lineMat = new THREE.LineBasicMaterial({ color: INK });
+const backMat = new THREE.MeshBasicMaterial({ color: INK, side: THREE.BackSide });
+let G;
+function faces(pts) {
+  const out = [], a = new THREE.Vector3(), b = new THREE.Vector3(), c = pts.reduce((s, p) => s.add(p), V(0, 0, 0)).divideScalar(pts.length);
+  for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) for (let k = j + 1; k < pts.length; k++) {
+    const n = a.subVectors(pts[j], pts[i]).cross(b.subVectors(pts[k], pts[i])).clone();
+    if (n.length() < 1e-6) continue;
+    n.normalize();
+    let lo = 0, hi = 0;
+    for (const p of pts) { const d = n.dot(a.subVectors(p, pts[i])); if (d > 1e-4) hi++; if (d < -1e-4) lo++; }
+    if (lo && hi) continue;
+    const flip = n.dot(a.subVectors(pts[i], c)) < 0;
+    out.push(flip ? [pts[i], pts[k], pts[j]] : [pts[i], pts[j], pts[k]]);
+  }
+  return out;
+}
+const toGeo = tris => { const g = new THREE.BufferGeometry().setFromPoints(tris.flat()); g.computeVertexNormals(); return g; };
+function H(points, col, glow) {
+  const pts = points.map(p => V(...p)), tris = faces(pts), geo = toGeo(tris);
+  G.add(new THREE.Mesh(geo, glow ? B_(col) : L_(col)));
+  if (!glow) {
+    G.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, 24), lineMat));
+    const c = pts.reduce((s, p) => s.add(p), V(0, 0, 0)).divideScalar(pts.length);
+    const big = pts.map(p => { const d = p.clone().sub(c); return p.clone().add(d.setLength(0.028)); });
+    G.add(new THREE.Mesh(toGeo(faces(big)), backMat));
+  }
+}
+// Quader mit verjüngter Oberseite
+const box = (x, y, z, w, h, d, col, tw = 1, td = 1) => H([[-1, -1], [1, -1], [1, 1], [-1, 1]].flatMap(([i, k]) => [[x + i * w / 2, y - h / 2, z + k * d / 2], [x + i * w / 2 * tw, y + h / 2, z + k * d / 2 * td]]), col);
+// Strebe von a nach b, unten r0 dick, oben r1
+function beam(a, b, r0, r1, col) {
+  const A = V(...a), B = V(...b), dir = B.clone().sub(A).normalize(), u = dir.clone().cross(Math.abs(dir.y) > 0.9 ? V(1, 0, 0) : V(0, 1, 0)).normalize(), v = dir.clone().cross(u);
+  const ring = (P, r) => r ? [u, v, u.clone().negate(), v.clone().negate()].map(n => P.clone().addScaledVector(n, r).toArray()) : [P.toArray()];
+  H([...ring(A, r0), ...ring(B, r1)], col);
+}
+const chain = (pts, rs, col) => { for (let i = 0; i < pts.length - 1; i++) beam(pts[i], pts[i + 1], rs[i], rs[i + 1], col); };
+const sym = f => { f(1); f(-1); };
+function wheel(x, y, z, r) {
+  const s = Math.sign(x) || 1, cyl = (rad, w, col, off) => {
+    const pts = []; for (let i = 0; i < 12; i++) { const t = i / 12 * Math.PI * 2; for (const e of [-w / 2, w / 2]) pts.push([x + s * off + e, y + rad * Math.cos(t), z + rad * Math.sin(t)]); }
+    H(pts, col);
+  };
+  cyl(r, 0.14, "#1a1d23", 0); cyl(r * 0.66, 0.17, "#6a727f", 0.01); cyl(r * 0.2, 0.22, "#d3d8de", 0.02);
+}
+// Leuchtauge: flaches Vieleck knapp vor der Fläche
+const glow = (pts, col, d = 0.04) => H(pts.flatMap(([x, y, z]) => [[x, y, z], [x, y, z + d]]), col, true);
+const plate = (pts, col, t = 0.04) => H(pts.flatMap(([x, y, z]) => [[x, y, z], [x, y, z + t]]), col);
+const fan = (root, rim, col, t = 0.05) => { for (let i = 0; i < rim.length - 1; i++) H([root, rim[i], rim[i + 1]].flatMap(([x, y, z]) => [[x, y, z], [x, y - 0.01, z + t]]), col); };
+const tooth = (x, y, z, h, w = 0.045) => H([[x - w, y, z], [x + w, y, z], [x, y, z + w], [x, y, z - w], [x, y + h, z]], "#f4f6f8");
+
+const RED = "#d8232a", WHITE = "#eef0ed", DRED = "#8f141b", GLASS = "#1a2431", STEEL = "#aab2bd", DSTEEL = "#59616d";
+const W = {
+  Rammbock() {
+    // Rumpf und Panzerdach
+    H([[-.62, .62, -1.05], [.62, .62, -1.05], [-.7, 1.62, -1], [.7, 1.62, -1], [-.74, .6, .35], [.74, .6, .35], [-.66, 1.85, .2], [.66, 1.85, .2]], WHITE);
+    H([[-.66, .5, -1.08], [.66, .5, -1.08], [-.66, .95, -1.08], [.66, .95, -1.08], [-.78, .5, .38], [.78, .5, .38], [-.78, .98, .38], [.78, .98, .38]], RED);
+    box(0, 1.84, -.42, .8, .16, .9, STEEL, .8, .8); for (const z of [-.7, -.42, -.14]) box(0, 1.95, z, .6, .08, .09, DSTEEL);
+    sym(s => { for (const [z0, z1] of [[-.85, -.42], [-.3, .15]]) H([[s * .71, 1.12, z0], [s * .75, 1.12, z1], [s * .71, 1.52, z0], [s * .74, 1.6, z1], [s * .6, 1.3, z0]], GLASS); });
+    // Kopf
+    H([[-.56, .7, .3], [.56, .7, .3], [-.5, 1.72, .35], [.5, 1.72, .35], [-.46, .62, 1.05], [.46, .62, 1.05], [-.4, 1.5, 1.0], [.4, 1.5, 1.0]], WHITE);
+    plate([[-.38, 1.1, 1.07], [.38, 1.1, 1.07], [.35, 1.44, 1.01], [-.35, 1.44, 1.01]], GLASS);
+    H([[-.56, .5, .55], [.56, .5, .55], [-.56, 1.02, .55], [.56, 1.02, .55], [-.4, .46, 1.22], [.4, .46, 1.22], [-.44, .98, 1.14], [.44, .98, 1.14]], RED);
+    sym(s => glow([[s * .32, 1.33, 1.1], [s * .07, 1.19, 1.1], [s * .28, 1.2, 1.1]], "#ffd23f"));
+    plate([[-.26, .58, 1.21], [.26, .58, 1.21], [.3, .82, 1.19], [-.3, .82, 1.19]], "#14171d"); for (const x of [-.14, 0, .14]) box(x, .7, 1.25, .035, .22, .03, STEEL);
+    sym(s => chain([[s * .46, 1.6, .55], [s * .88, 1.88, .6], [s * .98, 2.32, .82], [s * .82, 2.62, 1.02]], [.15, .12, .07, 0], STEEL));
+    sym(s => { chain([[s * .52, .7, .72], [s * .64, .36, .82], [s * .62, .08, .86]], [.2, .14, .16], STEEL); box(s * .62, .07, .95, .32, .14, .42, STEEL, .7, .6);
+      chain([[s * .55, .7, -.7], [s * .72, .38, -.8], [s * .68, .06, -.74]], [.2, .14, .16], DSTEEL); box(s * .68, .06, -.66, .3, .12, .38, DSTEEL, .7, .6);
+      wheel(s * .82, .72, .12, .38); wheel(s * .8, .72, -.72, .38); });
+    chain([[0, 1.3, -1.02], [0, 1.45, -1.5], [0, 1.2, -1.75]], [.22, .13, 0], DRED);
+  },
+  Kettenbrut() {
+    const seg = (z, y, w) => {
+      H([[-w, y, z - .3], [w, y, z - .3], [-w, y, z + .32], [w, y, z + .32], [-w * .72, y + .42, z - .22], [w * .72, y + .42, z - .22], [-w * .72, y + .42, z + .2], [w * .72, y + .42, z + .2]], WHITE);
+      H([[-w * .7, y - .3, z - .26], [w * .7, y - .3, z - .26], [-w * .7, y - .3, z + .28], [w * .7, y - .3, z + .28], [-w * 1.02, y, z - .31], [w * 1.02, y, z - .31], [-w * 1.02, y, z + .33], [w * 1.02, y, z + .33]], RED);
+      sym(s => { plate([[s * w * .93, y + .08, z - .18], [s * w * .93, y + .08, z + .2], [s * w * .8, y + .3, z + .18], [s * w * .8, y + .3, z - .16]], GLASS);
+        chain([[s * w * .7, y - .14, z], [s * (w + .42), y + .02, z + .04], [s * (w + .56), 0, z + .12]], [.11, .09, 0], DSTEEL); });
+      chain([[0, y + .4, z], [0, y + .72, z - .18]], [.13, 0], STEEL);
+    };
+    const bellows = (z, y) => { for (let i = 0; i < 3; i++) box(0, y, z + i * .1, .5 - (i % 2) * .08, .48 - (i % 2) * .08, .07, "#3a414c"); };
+    seg(-1.4, .55, .34); bellows(-1.08, .58); seg(-.45, .66, .46); bellows(-.1, .8);
+    chain([[0, .7, -1.65], [0, .85, -2.15], [0, 1.4, -2.25], [0, 1.75, -1.9]], [.22, .15, .09, .04], DRED); chain([[0, 1.75, -1.9], [0, 1.72, -1.55]], [.09, 0], STEEL);
+    H([[-.52, .9, .2], [.52, .9, .2], [-.4, 1.7, .25], [.4, 1.7, .25], [-.45, .85, .95], [.45, .85, .95], [-.32, 1.55, .9], [.32, 1.55, .9]], WHITE);
+    H([[-.54, .55, .3], [.54, .55, .3], [-.56, .98, .2], [.56, .98, .2], [-.3, .55, 1.08], [.3, .55, 1.08], [-.5, .96, 1.0], [.5, .96, 1.0]], RED);
+    plate([[-.34, 1.07, .98], [.34, 1.07, .98], [.29, 1.44, .93], [-.29, 1.44, .93]], GLASS);
+    sym(s => { glow([[s * .28, 1.34, 1.0], [s * .06, 1.2, 1.02], [s * .25, 1.21, 1.02]], "#ff3b30");
+      chain([[s * .34, .66, .95], [s * .6, .42, 1.3], [s * .34, .26, 1.55], [s * .08, .3, 1.62]], [.15, .14, .08, 0], STEEL);
+      chain([[s * .25, 1.66, .55], [s * .45, 2.1, .65], [s * .7, 2.18, .95]], [.045, .04, .03], DSTEEL); box(s * .72, 2.18, .97, .13, .13, .13, RED);
+      chain([[s * .35, .65, .45], [s * .9, .8, .55], [s * 1.05, 0, .75]], [.12, .1, 0], DSTEEL); });
+  },
+  Voltar() {
+    H([[-.46, .7, -.4], [.46, .7, -.4], [-.5, 1.5, -.35], [.5, 1.5, -.35], [-.34, .5, .25], [.34, .5, .25], [-.4, 1.55, .3], [.4, 1.55, .3], [0, .3, 0], [0, 1.1, .55]], WHITE);
+    H([[-.36, .72, .34], [.36, .72, .34], [0, .28, .08], [0, .8, .62], [-.3, .46, .24], [.3, .46, .24]], RED);
+    H([[-.36, 1.55, -.1], [.36, 1.55, -.1], [-.42, 1.95, -.05], [.42, 1.95, -.05], [-.3, 1.5, .55], [.3, 1.5, .55], [-.3, 2.08, .35], [.3, 2.08, .35]], WHITE);
+    plate([[-.29, 1.66, .56], [.29, 1.66, .56], [.32, 1.92, .46], [-.32, 1.92, .46]], GLASS, .07);
+    H([[-.44, 1.95, -.1], [.44, 1.95, -.1], [-.32, 2.1, .36], [.32, 2.1, .36], [0, 2.24, .1]], RED);
+    sym(s => { glow([[s * .26, 1.86, .57], [s * .05, 1.75, .61], [s * .23, 1.74, .59]], "#ffe14a");
+      chain([[s * .28, 2.05, .3], [s * .62, 2.36, .46], [s * .58, 2.74, .68], [s * .3, 2.92, .84]], [.11, .1, .06, 0], STEEL); chain([[s * .6, 2.52, .56], [s * .34, 2.52, .74]], [.06, 0], STEEL);
+      glow([[s * .72, 2.86, .6], [s * .98, 3.04, .6], [s * .84, 2.86, .6]], "#7ee8ff"); glow([[s * .84, 2.9, .6], [s * .76, 2.86, .6], [s * 1.06, 2.66, .6]], "#7ee8ff");
+      glow([[s * .2, 1.3, .52], [s * .3, 1.22, .5], [s * .2, 1.14, .52], [s * .1, 1.22, .54]], "#fffbe0");
+      // aufgeklappte Flügeldecken
+      H([[s * .36, 1.55, -.38], [s * .5, 1.0, -.4], [s * 1.5, 2.42, -.75], [s * 1.78, 2.0, -.8], [s * 1.5, 1.15, -.75], [s * 1.0, .85, -.55], [s * 1.1, 1.8, -.45]], RED);
+      plate([[s * .55, 1.55, -.3], [s * 1.46, 2.34, -.55], [s * 1.6, 2.14, -.58], [s * .7, 1.45, -.3]], WHITE);
+      chain([[s * .4, .8, .2], [s * 1.0, 1.0, .5], [s * 1.25, 0, .8]], [.13, .1, .02], DSTEEL); chain([[s * .42, .7, -.15], [s * 1.2, .82, -.15], [s * 1.55, 0, -.1]], [.13, .1, .02], STEEL);
+      chain([[s * .35, .95, -.35], [s * .9, 1.0, -.8], [s * 1.1, 0, -1.0]], [.12, .09, .02], DSTEEL); });
+    chain([[0, 2.2, .05], [-.22, 2.55, .05], [0, 2.92, .05]], [.04, .04, .04], STEEL); beam([-.45, 2.95, .05], [.45, 2.95, .05], .055, .055, STEEL);
+  },
+  "Grünklaue"() {
+    const GR = "#56bd2b", DG = "#2f7d15", GY = "#e6e8e6";
+    H([[-.34, .9, -.45], [.34, .9, -.45], [-.3, 1.45, -.4], [.3, 1.45, -.4], [-.42, .92, .3], [.42, .92, .3], [-.34, 1.62, .35], [.34, 1.62, .35], [0, .8, .1]], GY);
+    H([[-.26, 1.15, .3], [.26, 1.15, .3], [-.22, 1.6, .2], [.22, 1.6, .2], [-.19, 1.85, .85], [.19, 1.85, .85], [-.17, 2.2, .7], [.17, 2.2, .7]], GY);
+    H([[-.28, 1.92, .6], [.28, 1.92, .6], [-.24, 2.42, .68], [.24, 2.42, .68], [-.12, 2.06, 1.6], [.12, 2.06, 1.6], [-.1, 2.24, 1.55], [.1, 2.24, 1.55]], GY);
+    H([[-.24, 1.9, .66], [.24, 1.9, .66], [-.22, 1.74, .72], [.22, 1.74, .72], [-.11, 1.84, 1.45], [.11, 1.84, 1.45], [-.1, 1.95, 1.48], [.1, 1.95, 1.48]], GR);
+    sym(s => { plate([[s * .25, 2.14, .85], [s * .2, 2.14, 1.2], [s * .24, 2.34, .84]], GLASS, .05);
+      H([[s * .28, 2.2, .9], [s * .25, 2.2, 1.14], [s * .28, 2.3, .9], [s * .22, 2.2, .9]], "#b6ff2e", true);
+      for (const z of [.95, 1.15, 1.35]) tooth(s * (.2 - (z - .95) * .15), 2.02, z, -.14);
+      chain([[s * .2, 2.36, .7], [s * .38, 2.66, .36], [s * .42, 2.72, -.06]], [.1, .07, 0], GR);
+      chain([[s * .36, 1.3, .3], [s * .6, 1.0, .55], [s * .56, .98, .9]], [.12, .08, .05], GR); for (const d of [-.09, .03, .15]) chain([[s * .56, .98, .9], [s * .56 + d * .6, .82 + d * .3, 1.1]], [.035, 0], "#f4f6f8");
+      chain([[s * .4, 1.1, -.12], [s * .58, .78, .28], [s * .52, .36, -.2], [s * .54, .08, .08]], [.26, .16, .09, .1], GR); wheel(s * .66, 1.1, -.12, .28);
+      for (const d of [-.14, 0, .14]) chain([[s * .54, .08, .08], [s * .54 + d, 0, .46]], [.07, 0], "#f4f6f8"); });
+    chain([[0, 1.15, -.38], [0, 1.1, -1.1], [0, 1.35, -1.75], [0, 1.75, -2.2]], [.32, .18, .09, 0], GY); chain([[0, 1.35, -1.75], [0, 1.75, -2.2]], [.1, 0], GR);
+    for (const [z, y, h] of [[-.25, 1.45, .55], [.05, 1.55, .65], [-.62, 1.35, .42], [-1.0, 1.28, .3]]) H([[0, y + h, z - .28], [-.06, y - .12, z - .16], [.06, y - .12, z - .16], [0, y - .1, z + .18]], GR);
+  },
+  Rotfang() {
+    const R = "#d5141d", C = "#e8eaee";
+    H([[-.3, .9, -.75], [.3, .9, -.75], [-.26, 1.4, -.7], [.26, 1.4, -.7], [-.4, .86, .35], [.4, .86, .35], [-.34, 1.55, .3], [.34, 1.55, .3]], R);
+    H([[-.44, 1.0, .25], [.44, 1.0, .25], [-.3, 1.75, .45], [.3, 1.75, .45], [0, .72, .62], [0, 1.4, .9], [-.3, .9, .5], [.3, .9, .5]], C);
+    H([[-.38, 1.55, .5], [.38, 1.55, .5], [-.3, 2.15, .55], [.3, 2.15, .55], [-.3, 1.55, 1.0], [.3, 1.55, 1.0], [-.22, 2.02, 1.05], [.22, 2.02, 1.05]], R);
+    H([[-.24, 1.6, .95], [.24, 1.6, .95], [-.18, 1.92, 1.0], [.18, 1.92, 1.0], [-.07, 1.64, 1.62], [.07, 1.64, 1.62], [-.06, 1.76, 1.6], [.06, 1.76, 1.6]], R);
+    H([[-.22, 1.52, .9], [.22, 1.52, .9], [-.22, 1.62, .95], [.22, 1.62, .95], [-.06, 1.55, 1.52], [.06, 1.55, 1.52], [-.07, 1.64, 1.55], [.07, 1.64, 1.55]], C);
+    box(0, 1.72, 1.66, .12, .1, .1, "#14181f");
+    sym(s => { H([[s * .1, 2.08, .5], [s * .36, 2.0, .5], [s * .24, 2.08, .82], [s * .52, 2.86, .42]], R); H([[s * .17, 2.14, .76], [s * .31, 2.1, .7], [s * .45, 2.66, .56], [s * .2, 2.1, .6]], "#20242c");
+      plate([[s * .05, 1.86, 1.06], [s * .26, 1.98, 1.04], [s * .22, 1.85, 1.07]], GLASS, .05); glow([[s * .07, 1.87, 1.1], [s * .23, 1.95, 1.09], [s * .19, 1.87, 1.1]], "#ffb300", .03);
+      for (const z of [1.22, 1.4]) tooth(s * (.15 - (z - 1.22) * .2), 1.6, z, -.1, .03);
+      H([[s * .28, 1.75, .6], [s * .3, 2.0, .7], [s * .78, 1.62, .42], [s * .34, 1.6, .9]], C);
+      chain([[s * .36, 1.25, .35], [s * .5, .8, .55], [s * .46, .42, .38], [s * .48, .08, .56]], [.24, .14, .08, .1], R);
+      chain([[s * .3, 1.2, -.62], [s * .52, .85, -.4], [s * .46, .46, -.82], [s * .48, .08, -.6]], [.25, .15, .08, .1], R);
+      wheel(s * .56, 1.22, .32, .24); wheel(s * .5, 1.18, -.6, .24);
+      for (const z of [.6, -.56]) for (const d of [-.1, 0, .1]) chain([[s * .48 + d, .07, z], [s * .48 + d * 1.3, 0, z + .26]], [.04, 0], C); });
+    sym(s => { chain([[s * .06, 1.25, -.7], [s * .3, 1.45, -1.25], [s * .62, 2.05, -1.4], [s * .66, 2.6, -1.15]], [.12, .26, .2, 0], R); chain([[s * .63, 2.25, -1.36], [s * .66, 2.66, -1.14]], [.17, 0], C); });
+    chain([[0, 1.3, -.7], [0, 1.85, -1.3], [0, 2.55, -1.45], [0, 2.95, -1.1]], [.13, .28, .19, 0], R); chain([[0, 2.62, -1.42], [0, 3.02, -1.07]], [.17, 0], C);
+  },
+  Basalt() {
+    const G1 = "#6b645e", G2 = "#3f4145", G3 = "#2b2d31", C = "#cfd2d6";
+    H([[-.55, .8, -.35], [.55, .8, -.35], [-.9, 1.9, -.4], [.9, 1.9, -.4], [-.45, .75, .4], [.45, .75, .4], [-.78, 1.85, .45], [.78, 1.85, .45], [0, 2.2, -.15]], G1);
+    H([[-.34, .9, .42], [.34, .9, .42], [-.5, 1.65, .52], [.5, 1.65, .52], [0, .82, .56], [0, 1.6, .72]], C);
+    H([[-.38, 1.9, .05], [.38, 1.9, .05], [-.34, 2.5, .15], [.34, 2.5, .15], [-.3, 1.85, .72], [.3, 1.85, .72], [-.28, 2.42, .68], [.28, 2.42, .68]], "#524d49");
+    H([[-.19, 1.9, .68], [.19, 1.9, .68], [-.15, 2.14, .7], [.15, 2.14, .7], [-.12, 1.93, 1.02], [.12, 1.93, 1.02], [-.09, 2.1, 1.0], [.09, 2.1, 1.0]], C);
+    box(0, 2.11, 1.03, .13, .09, .08, "#14181f"); plate([[-.1, 1.95, 1.02], [.1, 1.95, 1.02], [.08, 2.02, 1.02], [-.08, 2.02, 1.02]], "#3a0d10");
+    plate([[-.3, 2.18, .72], [.3, 2.18, .72], [.3, 2.36, .7], [-.3, 2.36, .7]], "#e8e9ea");
+    H([[-.34, 2.34, .6], [.34, 2.34, .6], [-.34, 2.46, .66], [.34, 2.46, .66], [0, 2.3, .8], [0, 2.42, .82]], G3);
+    sym(s => { glow([[s * .27, 2.33, .76], [s * .05, 2.23, .77], [s * .23, 2.22, .77]], "#ff9d00"); tooth(s * .07, 1.97, 1.02, -.1, .03);
+      chain([[s * .24, 2.42, .3], [s * .46, 2.78, .2]], [.16, 0], G3);
+      H([[s * .62, 1.7, -.4], [s * .9, 2.0, -.2], [s * 1.55, 1.9, -.5], [s * .8, 2.35, -.45], [s * 1.25, 2.45, -.6], [s * .8, 1.7, .25]], G3);
+      chain([[s * .78, 1.75, .05], [s * 1.3, 1.15, .25], [s * 1.2, .42, .62]], [.34, .24, .2], G1); box(s * 1.2, .26, .68, .52, .5, .56, G3, .8, .8);
+      wheel(s * 1.2, 1.7, .08, .32); for (const d of [-.16, 0, .16]) chain([[s * 1.2 + d, .14, .92], [s * 1.2 + d * 1.2, 0, 1.22]], [.065, 0], "#e8e9ea");
+      chain([[s * .36, .9, -.05], [s * .6, .55, .2], [s * .55, .1, .05]], [.3, .22, .2], G2); box(s * .55, .1, .18, .4, .2, .58, G3, .7, .7);
+      for (const d of [-.1, .1]) chain([[s * .55 + d, .08, .44], [s * .55 + d, 0, .7]], [.055, 0], "#e8e9ea"); });
+  },
+  Velox() {
+    const WH = "#f6f8fa", GY = "#c5ccd6", R = "#d5141d";
+    H([[0, 1.5, 1.2], [-.3, 1.62, .55], [.3, 1.62, .55], [-.3, 1.2, .55], [.3, 1.2, .55], [-.2, 1.5, -.65], [.2, 1.5, -.65], [0, 1.0, .1], [0, 1.82, .3], [0, 1.15, -.55]], WH);
+    H([[0, 1.9, .65], [-.22, 1.7, .55], [.22, 1.7, .55], [-.2, 1.5, 1.05], [.2, 1.5, 1.05], [0, 1.82, 1.18], [0, 1.5, .5]], WH);
+    H([[0, 1.72, 1.15], [-.14, 1.52, 1.1], [.14, 1.52, 1.1], [0, 1.44, 1.72], [0, 1.4, 1.1]], "#8f9aa9");
+    sym(s => { plate([[s * .14, 1.62, 1.14], [s * .23, 1.8, .82], [s * .25, 1.62, .78]], GLASS, .07); glow([[s * .19, 1.66, 1.19], [s * .24, 1.75, 1.0], [s * .27, 1.67, .98]], "#ff3b30", .03);
+      chain([[s * .3, 1.4, .72], [s * .34, 1.36, -.1], [s * .2, 1.46, -.66]], [.06, .06, .02], R);
+      // hoch erhobene Schwingen
+      const root = [s * .24, 1.55, .25];
+      fan(root, [[s * .7, 2.25, .2], [s * 1.55, 3.05, -.45], [s * 1.3, 2.45, -.4], [s * 1.9, 2.55, -.85], [s * 1.35, 2.05, -.65], [s * 1.75, 1.9, -1.05], [s * 1.05, 1.65, -.75], [s * .25, 1.5, -.4]], WH);
+      fan([s * .28, 1.58, .2], [[s * .75, 2.18, .18], [s * 1.38, 2.78, -.3], [s * 1.12, 2.3, -.3]], R, .08);
+      chain([[s * .24, 1.55, .3], [s * .72, 2.27, .22], [s * 1.55, 3.05, -.45]], [.09, .07, 0], GY);
+      chain([[s * .14, 1.2, .2], [s * .24, .7, .05], [s * .26, .12, .2]], [.11, .06, .05], DSTEEL);
+      for (const d of [-.16, 0, .16]) chain([[s * .26, .12, .2], [s * .26 + d, 0, .58]], [.05, 0], "#3a414c"); chain([[s * .26, .12, .2], [s * .26, 0, -.14]], [.05, 0], "#3a414c"); });
+    for (const [x, y] of [[0, 1.55], [-.5, 1.38], [.5, 1.38]]) H([[x * .2, 1.5, -.5], [x * .2 + .14, 1.42, -.55], [x * .2 - .14, 1.42, -.55], [x * 1.7, y, -2.1], [x * .9, y - .02, -1.6]], x ? "#dfe4ea" : WH);
+    chain([[0, 1.55, -.6], [0, 1.58, -1.95]], [.07, 0], R);
+    chain([[0, 1.85, .5], [0, 2.3, -.05], [0, 2.45, -.5]], [.12, .06, 0], WH);
+  },
+  Strigon() {
+    const WH = "#e9eaeb", GY = "#8e9399", R = "#d5171e", GL = "#35495e";
+    H([[-.55, .7, -.3], [.55, .7, -.3], [-.62, 1.7, -.32], [.62, 1.7, -.32], [-.36, .45, .25], [.36, .45, .25], [-.5, 1.75, .35], [.5, 1.75, .35], [0, 1.1, .68], [0, .35, -.15]], WH);
+    H([[-.54, 1.3, .38], [.54, 1.3, .38], [-.53, 1.45, .4], [.53, 1.45, .4], [0, 1.18, .7], [0, 1.33, .72]], R);
+    for (const [y, z] of [[1.0, .6], [.76, .47]]) for (const x of [-.22, 0, .22]) plate([[x - .08, y - .07, z - Math.abs(x) * .45], [x + .08, y - .07, z - Math.abs(x) * .45], [x + .09, y + .07, z + .06 - Math.abs(x) * .45], [x - .09, y + .07, z + .06 - Math.abs(x) * .45]], GL, .05);
+    H([[-.52, 1.72, -.25], [.52, 1.72, -.25], [-.55, 2.35, -.2], [.55, 2.35, -.2], [-.44, 1.75, .42], [.44, 1.75, .42], [-.46, 2.4, .38], [.46, 2.4, .38], [0, 2.55, .05]], WH);
+    plate([[-.42, 1.98, .42], [0, 1.86, .52], [.42, 1.98, .42], [.4, 2.3, .41], [0, 2.14, .5], [-.4, 2.3, .41]], GL, .05);
+    H([[-.09, 2.02, .55], [.09, 2.02, .55], [0, 2.12, .56], [0, 1.72, .7], [0, 2.0, .7]], R);
+    sym(s => { glow([[s * .28, 2.2, .5], [s * .19, 2.16, .52], [s * .15, 2.07, .54], [s * .22, 2.01, .53], [s * .31, 2.06, .5], [s * .33, 2.15, .49]], "#ffb300"); glow([[s * .24, 2.14, .56], [s * .2, 2.09, .56], [s * .24, 2.05, .56], [s * .27, 2.1, .56]], "#14181f", .02);
+      H([[s * .02, 2.13, .5], [s * .02, 2.22, .52], [s * .48, 2.38, .36], [s * .46, 2.5, .34], [s * .2, 2.27, .66]], GY);
+      chain([[s * .34, 2.4, .1], [s * .66, 3.0, -.05]], [.18, 0], WH); chain([[s * .52, 2.72, .02], [s * .68, 3.04, -.04]], [.085, 0], R);
+      fan([s * .5, 1.35, -.2], [[s * .7, 1.95, -.2], [s * 2.2, 2.6, -.55], [s * 1.75, 2.0, -.45], [s * 2.15, 1.85, -.6], [s * 1.6, 1.45, -.45], [s * 1.9, 1.15, -.55], [s * 1.2, 1.0, -.4], [s * 1.3, .6, -.5], [s * .5, .9, -.3]], GY);
+      fan([s * .52, 1.4, -.12], [[s * .72, 1.85, -.12], [s * 1.75, 2.28, -.3], [s * 1.4, 1.75, -.25], [s * 1.55, 1.45, -.3], [s * .95, 1.15, -.2], [s * .52, 1.05, -.15]], WH, .08);
+      chain([[s * .6, 1.55, -.04], [s * 1.55, 2.02, -.2]], [.06, .02], R);
+      chain([[s * .25, .55, .05], [s * .3, .16, .2]], [.14, .08], DSTEEL); for (const d of [-.16, 0, .16]) chain([[s * .3, .14, .2], [s * .3 + d, 0, .56]], [.065, 0], DSTEEL); });
+    chain([[0, .7, -.3], [0, .25, -.75]], [.3, 0], GY);
+  },
+  Nocturn() {
+    const N = "#27357f", N2 = "#1e2a63", ND = "#161f4d", R = "#e2333c";
+    H([[-.4, .75, -.3], [.4, .75, -.3], [-.55, 1.6, -.28], [.55, 1.6, -.28], [-.3, .6, .28], [.3, .6, .28], [-.42, 1.62, .34], [.42, 1.62, .34], [0, 1.2, .56]], N2);
+    H([[-.24, .7, .36], [.24, .7, .36], [-.28, 1.4, .46], [.28, 1.4, .46], [0, .66, .46], [0, 1.45, .66]], "#8b96ab");
+    H([[-.46, 1.18, .36], [.46, 1.18, .36], [-.42, 1.32, .4], [.42, 1.32, .4], [0, .9, .68], [0, 1.08, .72]], R);
+    chain([[0, 1.55, 0], [0, 2.05, .25]], [.3, .2], N2);
+    H([[-.36, 2.0, .05], [.36, 2.0, .05], [-.32, 2.42, .12], [.32, 2.42, .12], [-.24, 1.9, .62], [.24, 1.9, .62], [-.2, 2.3, .6], [.2, 2.3, .6], [0, 2.55, .25]], "#2b3a86");
+    H([[-.18, 1.9, .55], [.18, 1.9, .55], [-.15, 2.08, .62], [.15, 2.08, .62], [0, 1.92, .9], [0, 2.02, .86]], N2);
+    plate([[0, 2.24, .63], [.08, 2.38, .57], [0, 2.54, .46], [-.08, 2.38, .57]], R, .06);
+    sym(s => { glow([[s * .24, 2.24, .63], [s * .05, 2.12, .66], [s * .19, 2.11, .65]], "#7ee8ff"); tooth(s * .09, 1.93, .78, -.13, .03);
+      chain([[s * .24, 2.4, .15], [s * .58, 2.78, -.02], [s * .6, 3.18, -.2]], [.13, .08, 0], R);
+      const a = [s * .9, 2.55, -.55], b = [s * 1.7, 3.1, -.8];
+      fan(a, [b, [s * 2.55, 2.8, -.7], [s * 2.2, 2.45, -.7], [s * 2.45, 1.95, -.65], [s * 1.95, 1.95, -.65], [s * 1.9, 1.4, -.55], [s * 1.35, 1.6, -.55], [s * 1.15, 1.15, -.45], [s * .45, 1.3, -.28]], N);
+      fan(a, [[s * .45, 1.3, -.28], [s * .42, 1.65, -.28], b], ND);
+      chain([[s * .4, 1.55, -.22], a, b, [s * 2.6, 2.82, -.7]], [.11, .09, .06, 0], "#0f1538");
+      for (const tip of [[s * 2.45, 1.95, -.65], [s * 1.9, 1.4, -.55], [s * 1.15, 1.15, -.45]]) chain([b, tip], [.035, .015], "#0f1538");
+      chain([b, [s * 1.82, 3.4, -.74]], [.06, 0], "#e6e9ee");
+      chain([[s * .4, 1.45, .2], [s * .78, 1.1, .42], [s * .7, .78, .78]], [.17, .1, .12], N); for (const d of [-.11, 0, .11]) chain([[s * .7 + d, .76, .8], [s * .7 + d * 1.3, .52, 1.0]], [.05, 0], "#e6e9ee");
+      chain([[s * .26, .85, .05], [s * .58, .5, .3], [s * .52, .12, .14]], [.24, .13, .11], N2); for (const d of [-.13, 0, .13]) chain([[s * .52, .1, .16], [s * .52 + d, 0, .52]], [.065, 0], "#e6e9ee"); });
+    chain([[0, .75, -.3], [0, .3, -.75], [.55, .14, -1.0], [1.15, .2, -.65], [1.4, .55, -.15]], [.3, .2, .13, .09, .05], N2);
+    H([[1.4, .9, .12], [1.22, .55, -.14], [1.58, .5, -.16], [1.4, .55, -.2]], R);
+  },
+  Moorgul() {
+    const G1 = "#76c22c", G2 = "#4f8f1d", OR = "#f28a1d";
+    H([[-1.0, .5, -.6], [1.0, .5, -.6], [-.82, 1.75, -.55], [.82, 1.75, -.55], [-1.12, 1.0, .1], [1.12, 1.0, .1], [-.7, 2.1, .0], [.7, 2.1, .0], [-.92, 1.05, .72], [.92, 1.05, .72], [-.6, 1.95, .6], [.6, 1.95, .6], [0, 1.55, -1.0]], G1);
+    // Unterkiefer und Rachen
+    H([[-.8, .72, .55], [.8, .72, .55], [-.56, .25, .3], [.56, .25, .3], [-.6, .4, 1.08], [.6, .4, 1.08], [-.66, .64, 1.14], [.66, .64, 1.14]], OR);
+    H([[-.8, .72, .6], [.8, .72, .6], [-.82, 1.14, .68], [.82, 1.14, .68], [-.64, .66, 1.04], [.64, .66, 1.04], [-.6, 1.02, .96], [.6, 1.02, .96]], "#3a0d10");
+    H([[-.9, 1.08, .6], [.9, 1.08, .6], [-.64, 1.02, 1.16], [.64, 1.02, 1.16], [-.82, 1.32, .72], [.82, 1.32, .72], [-.5, 1.3, 1.12], [.5, 1.3, 1.12]], G1);
+    for (const x of [-.5, -.24, .24, .5]) tooth(x, 1.03, 1.12, Math.abs(x) > .3 ? -.3 : -.18, .06);
+    for (const x of [-.56, -.36, .36, .56]) tooth(x, .62, 1.1, Math.abs(x) < .4 ? .26 : .18, .06);
+    sym(s => { H([[s * .14, 1.5, .62], [s * .8, 1.5, .5], [s * .22, 1.95, .5], [s * .86, 2.0, .3], [s * .14, 1.55, .9], [s * .74, 1.62, .82], [s * .2, 1.72, .88], [s * .76, 1.92, .7]], G2);
+      plate([[s * .2, 1.58, .92], [s * .7, 1.64, .86], [s * .72, 1.83, .76], [s * .22, 1.69, .91]], GLASS, .05);
+      glow([[s * .26, 1.61, .98], [s * .66, 1.79, .84], [s * .62, 1.67, .9]], "#ffcf1f", .03);
+      chain([[s * .85, 1.0, .25], [s * 1.5, .9, .55], [s * 1.35, .14, .95]], [.3, .2, .12], G2); for (const d of [-.2, 0, .2]) chain([[s * 1.35, .12, .95], [s * 1.35 + d, 0, 1.42]], [.09, 0], G2);
+      chain([[s * .8, .7, -.45], [s * 1.55, 1.2, -.55], [s * 1.45, .15, -.3], [s * 1.6, .05, .15]], [.34, .24, .14, .09], G2);
+      chain([[s * .42, .55, .9], [s * .55, .1, 1.18]], [.16, .11], G1); for (const d of [-.14, 0, .14]) chain([[s * .55, .1, 1.18], [s * .55 + d, 0, 1.52]], [.075, 0], G1); });
+    for (const [x, y, z, h] of [[0, 2.05, -.15, .5], [-.42, 1.98, .05, .32], [.42, 1.98, .05, .32], [0, 1.85, -.65, .34]]) chain([[x, y, z], [x * 1.15, y + h, z - .12]], [.16, 0], OR);
+    for (const [x, y, z, r] of [[-.72, 1.92, -.2, .14], [.6, 2.06, -.35, .11], [.98, 1.45, -.3, .13], [-1.04, 1.3, -.1, .1]]) H([[x - r, y, z], [x + r, y, z], [x, y - r, z], [x, y + r, z], [x, y, z - r], [x, y, z + r]], G2);
+  }
+};
+return name => { G = new THREE.Group(); W[name](); return G; };
+})();
+// ---------- Wesen fangen: Begegnungen beim Mitfahren ----------
+// Ein Wesen kann nur auftauchen, wenn man eingestiegen ist, wirklich fährt und einem passenden Fahrzeug begegnet
+const RARITY = { 1: { label: "häufig", appear: 0.2, catch: 0.55, speed: 1 },
+                 2: { label: "selten", appear: 0.4, catch: 0.4, speed: 1.4 },
+                 3: { label: "sehr selten", appear: 0.7, catch: 0.25, speed: 1.85 } };
+const WESEN = [
+  { name: "Rammbock", models: ["bus"], vehicle: "Stadtbus", color: "#d8232a", rarity: 1 },
+  { name: "Kettenbrut", models: ["gelenk"], vehicle: "Gelenkbus", color: "#d8232a", rarity: 2 },
+  { name: "Voltar", models: ["stadt", "tram"], vehicle: "Stadtbahn oder Tram", color: "#c99a00", rarity: 1 },
+  { name: "Grünklaue", models: ["sbahn"], vehicle: "S-Bahn", color: "#3f9420", rarity: 1 },
+  { name: "Rotfang", models: ["re"], vehicle: "Regionalzug", color: "#c0161d", rarity: 1 },
+  { name: "Basalt", models: ["rrx"], vehicle: "RRX", color: "#6b645e", rarity: 2 },
+  { name: "Velox", models: ["ice"], vehicle: "ICE", color: "#6d7c94", rarity: 2 },
+  { name: "Strigon", models: ["ic2"], vehicle: "IC 2", color: "#b0141a", rarity: 2 },
+  { name: "Nocturn", models: ["nj"], vehicle: "Nightjet", color: "#33459f", rarity: 3 },
+  { name: "Moorgul", models: ["flix"], vehicle: "Flixbus", color: "#4f8f1d", rarity: 2 }
+];
+const HUNT = { reach: 150, grace: 45000, pause: 240000, stay: 60000, throws: 5 };
+const huntOn = () => store.get("wesen.on", false);
+const caughtWesen = () => store.get("wesen", {});
+let hunt = null, catching = null;
+
+// Vorschaubilder einmal rendern und dann wiederverwenden
+const thumbs = new Map();
+function wesenStage(G, color) {
+  const scene = new THREE.Scene();
+  const key = new THREE.DirectionalLight("#ffffff", 0.5), back = new THREE.DirectionalLight("#dfe6f5", 0.3);
+  key.position.set(-0.3, 0.8, 1); back.position.set(1, 0.3, -0.6);
+  scene.add(new THREE.HemisphereLight("#eef3ff", "#4a4f60", 0.74), key, back, G);
+  const box = new THREE.Box3().setFromObject(G);
+  return { scene, mid: box.getCenter(new THREE.Vector3()), radius: box.getSize(new THREE.Vector3()).length() / 2 };
+}
+function placeCamera(cam, mid, radius, fill, yaw = 0.35) {
+  const half = Math.atan(Math.tan(cam.fov * Math.PI / 360) * Math.min(1, cam.aspect));
+  const dist = radius / Math.sin(half) / fill;
+  cam.position.set(mid.x + Math.sin(yaw) * dist, mid.y + 0.2 * dist, mid.z + Math.cos(yaw) * dist);
+  cam.lookAt(mid);
+}
+function makeRenderer(w, h, ratio) {
+  const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+  r.setPixelRatio(ratio); r.setSize(w, h, false);
+  return r;
+}
+function dropRenderer(r, scene) {
+  scene?.traverse(o => o.geometry?.dispose());
+  r.dispose(); r.forceContextLoss();
+}
+function wesenThumb(name) {
+  if (!thumbs.size) {
+    const r = makeRenderer(192, 192, 1), cam = new THREE.PerspectiveCamera(26, 1, 0.1, 100);
+    for (const w of WESEN) {
+      const stage = wesenStage(wesenModel(w.name), w.color);
+      placeCamera(cam, stage.mid, stage.radius, 0.97, 0.55);
+      r.render(stage.scene, cam);
+      thumbs.set(w.name, r.domElement.toDataURL());
+      stage.scene.traverse(o => o.geometry?.dispose());
+    }
+    dropRenderer(r);
+  }
+  return thumbs.get(name);
+}
+
+function startHunt() {
+  if (!ride || ride.demo || hunt || !huntOn()) return;
+  hunt = { rolled: new Set(), after: Date.now() + HUNT.grace, wild: null };
+  hunt.timer = setInterval(huntTick, 1000);
+}
+function stopHunt() {
+  if (!hunt) return;
+  clearInterval(hunt.timer);
+  removeWild();
+  hunt = null;
+}
+function removeWild() {
+  if (!hunt?.wild) return;
+  hunt.wild.marker.remove();
+  hunt.wild = null;
+  $("wild").hidden = true;
+  document.body.classList.remove("wild-on");
+}
+function huntTick() {
+  if (!hunt || !ride) return;
+  const now = Date.now(), own = shown.get(ride.id), wild = hunt.wild;
+  if (wild) {
+    if (catching) return;
+    const v = shown.get(wild.id);
+    if (v) wild.marker.setLngLat(v.pos);
+    if (now > wild.until) { toast(wild.kind.name + " ist weitergezogen."); removeWild(); }
+    else wildBanner();
+    return;
+  }
+  if (!own || catching || document.hidden || now < hunt.after || !gameActive(now)) return;
+  for (const [id, v] of shown) {
+    if (id === ride.id || hunt.rolled.has(id) || meters(own.pos, v.pos) > HUNT.reach) continue;
+    const model = modelFor(id, v.seg, v.name), kind = WESEN.find(w => w.models.includes(model));
+    if (!kind) continue;
+    hunt.rolled.add(id);                          // jedes Fahrzeug wird nur einmal ausgelost
+    if (Math.random() < RARITY[kind.rarity].appear) return appear(id, v, kind, now);
+  }
+}
+function appear(id, v, kind, now) {
+  const img = el("img");
+  img.src = wesenThumb(kind.name); img.alt = "";
+  const marker = gameMark("wild", img, v.pos, "Wildes " + kind.name + " fangen", () => openCatch(hunt?.wild));
+  marker.getElement().style.setProperty("--c", kind.color);
+  hunt.wild = { id, kind, marker, line: v.name, until: now + HUNT.stay, throws: HUNT.throws };
+  hunt.after = now + HUNT.pause;
+  document.body.classList.add("wild-on");
+  wildBanner();
+  navigator.vibrate?.([80, 60, 80]);
+}
+function wildBanner() {
+  const w = hunt?.wild;
+  if (!w) return;
+  const left = Math.max(0, Math.ceil((w.until - Date.now()) / 1000));
+  if ($("wild").hidden || $("wild").dataset.id !== w.id) {
+    const img = el("img");
+    img.src = wesenThumb(w.kind.name); img.alt = "";
+    const text = el("span");
+    text.append(el("b", w.kind.name), el("small"));
+    const go = el("button", "Fangen");
+    go.onclick = () => openCatch(hunt?.wild);
+    $("wild").replaceChildren(img, text, go);
+    $("wild").dataset.id = w.id;
+    $("wild").hidden = false;
+  }
+  $("wild").querySelector("small").textContent = RARITY[w.kind.rarity].label + " · bei Linie " + w.line + " · " + left + " s";
+}
+
+// ---------- Das Fangspiel: Fangknopf wischen, möglichst im kleinen Ring treffen ----------
+function openCatch(wild) {
+  if (!wild || catching) return;
+  const box = $("catcher"), kind = wild.kind, rare = RARITY[kind.rarity];
+  box.style.setProperty("--c", kind.color + "aa");
+  box.hidden = false;
+  $("wild").hidden = true;
+  const W = box.clientWidth, H = box.clientHeight;
+  const renderer = makeRenderer(W, H, Math.min(2, devicePixelRatio));
+  box.prepend(renderer.domElement);
+  const model = wesenModel(kind.name), stage = wesenStage(model, kind.color);
+  const cam = new THREE.PerspectiveCamera(30, W / H, 0.1, 200);
+  placeCamera(cam, stage.mid, stage.radius, 0.66, 0);
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(1.5, 48), new THREE.MeshBasicMaterial({ color: "#000", transparent: true, opacity: 0.4 }));
+  floor.rotation.x = -Math.PI / 2; stage.scene.add(floor);
+  const c = catching = { wild, kind, renderer, stage, W, H, phase: "aim", since: performance.now(), t0: performance.now(), drag: null, ball: null, bonus: 0 };
+  $("catch-head").replaceChildren(el("b", kind.name), el("span", (wild.practice ? "Übungsfang · " : "Wildes Wesen · ") + rare.label + " · " + kind.vehicle));
+  $("catch-msg").textContent = "Wisch den Knopf nach oben.\nTriff, wenn der Ring klein ist.";
+  $("catch-close").textContent = "Weglaufen";
+  const home = () => [W / 2, H - 100 - 0.02 * H];
+  const ball = $("catch-ball"), ring = $("catch-ring");
+  const put = (x, y, scale = 1, turn = 0) => ball.style.transform = "translate(" + x + "px," + y + "px) scale(" + scale + ") rotate(" + turn + "deg)";
+  const say = text => $("catch-msg").textContent = text;
+  const count = () => $("catch-left").textContent = "Würfe: " + wild.throws;
+  ball.hidden = false; put(...home()); count();
+
+  // Wo auf dem Bildschirm steht das Wesen gerade?
+  const target = () => {
+    const p = stage.mid.clone().add(model.position).project(cam);
+    const edge = stage.mid.clone().add(model.position).add(new THREE.Vector3(stage.radius, 0, 0)).project(cam);
+    return { x: (p.x + 1) / 2 * W, y: (1 - p.y) / 2 * H, r: Math.abs(edge.x - p.x) / 2 * W * 0.72 };
+  };
+  const reset = message => { c.phase = "aim"; c.since = performance.now(); model.visible = true; model.scale.setScalar(1); put(...home()); if (message) say(message); };
+  c.throwBall = (from, vx, vy) => {
+    if (c.phase !== "aim" || wild.throws <= 0) return;
+    wild.throws--; count(); say("");
+    c.phase = "fly"; c.since = performance.now();
+    c.ball = { from, to: [from[0] + vx * 0.3, from[1] + vy * 0.3] };
+  };
+  const finish = (won, message) => {
+    c.phase = "done"; say(message); ring.hidden = true;
+    $("catch-close").textContent = "Weiter";
+    if (won) {
+      if (!wild.practice) {
+        const all = caughtWesen();
+        all[kind.name] = { n: (all[kind.name]?.n || 0) + 1, first: all[kind.name]?.first || Date.now(), line: wild.line };
+        store.set("wesen", all);
+      }
+      navigator.vibrate?.([60, 50, 60, 50, 200]);
+    } else { ball.hidden = true; }
+    wild.over = true;
+  };
+  const land = now => {
+    const t = target(), [x, y] = c.ball.to, d = Math.hypot(x - t.x, y - t.y);
+    if (d > t.r || c.hopping) {
+      const why = c.hopping && d <= t.r ? "Ausgewichen! Warte, bis es gelandet ist." : y > t.y + t.r ? "Zu kurz!" : "Daneben!";
+      return wild.throws ? reset(why) : finish(false, kind.name + " ist entwischt.");
+    }
+    const small = d <= t.r * c.ringSize;            // im Ring getroffen: je kleiner, desto besser
+    c.bonus = small ? 1 - c.ringSize : 0;
+    say(!small ? "Treffer" : c.ringSize < 0.4 ? "Ausgezeichnet!" : c.ringSize < 0.65 ? "Großartig!" : "Gut!");
+    c.phase = "suck"; c.since = now; c.rest = [t.x, t.y];
+    ring.hidden = true;
+    const chance = Math.min(0.95, rare.catch * (1 + c.bonus * 1.3));
+    c.won = Math.random() < chance;
+    c.shakes = c.won ? 3 : 1 + Math.floor(Math.random() * 2);
+  };
+
+  c.frame = now => {
+    const age = (now - c.since) / 1000, time = (now - c.t0) / 1000, sp = rare.speed;
+    // Das Wesen atmet, pendelt und springt ab und zu
+    const beat = (time * sp) % 4.2;
+    c.hopping = c.phase !== "suck" && c.phase !== "shake" && c.phase !== "done" && beat > 3.5;
+    if (c.phase === "aim" || c.phase === "fly") {
+      model.position.set(Math.sin(time * sp * 1.1) * stage.radius * 0.28 * (kind.rarity - 0.4), c.hopping ? Math.sin((beat - 3.5) / 0.7 * Math.PI) * 0.9 : 0, 0);
+      model.scale.set(1, 1 + Math.sin(time * 3) * 0.015, 1);
+      model.rotation.y = Math.sin(time * 0.9) * 0.45;
+    } else if (c.phase === "done") model.rotation.y += 0.012;
+    floor.position.set(model.position.x, -0.02, 0);
+    const t = target();
+    c.ringSize = 1 - ((time * 0.55 * sp) % 1) * 0.78;
+    ring.hidden = !(c.phase === "aim" || c.phase === "fly") || c.hopping;
+    if (!ring.hidden) {
+      const r = t.r * c.ringSize;
+      ring.style.left = t.x - r + "px"; ring.style.top = t.y - r + "px"; ring.style.width = ring.style.height = 2 * r + "px";
+      ring.style.borderColor = ["#6ee75a", "#ffd23f", "#ff5a4d"][kind.rarity - 1];
+    }
+    if (c.phase === "fly") {
+      const f = Math.min(1, age / 0.55), x = c.ball.from[0] + (c.ball.to[0] - c.ball.from[0]) * f;
+      const y = c.ball.from[1] + (c.ball.to[1] - c.ball.from[1]) * f - Math.sin(f * Math.PI) * 90;
+      put(x, y, 1 - 0.45 * f, f * 720);
+      if (f === 1) land(now);
+    } else if (c.phase === "suck") {               // Wesen verschwindet im Knopf
+      const f = Math.min(1, age / 0.6);
+      model.scale.setScalar(Math.max(0.001, 1 - f)); model.rotation.y += 0.3;
+      put(c.rest[0], c.rest[1], 0.55 + 0.25 * Math.sin(f * Math.PI));
+      if (f === 1) { c.phase = "shake"; c.since = now; model.visible = false; say(""); }
+    } else if (c.phase === "shake") {
+      const f = Math.min(1, age / 0.5), rest = [W / 2, Math.min(H - 230, c.rest[1] + 130)];
+      put(c.rest[0] + (rest[0] - c.rest[0]) * f, c.rest[1] + (rest[1] - c.rest[1]) * f, 0.8, age > 0.7 ? Math.sin((age - 0.7) * 9) * 26 * (((age - 0.7) % 0.9) < 0.7) : 0);
+      if (age > 0.7 + c.shakes * 0.9) {
+        if (c.won) { model.visible = true; model.scale.setScalar(1); model.position.set(0, 0, 0); ball.hidden = true;
+          finish(true, kind.name + " gefangen!" + (wild.practice ? "\nÜbungsfang, zählt nicht." : "\nNeu in deinem Album.")); }
+        else if (!wild.throws) finish(false, kind.name + " hat sich befreit und ist geflohen.");
+        else if (Math.random() < 0.12) finish(false, kind.name + " hat sich befreit und ist geflohen.");
+        else reset(kind.name + " hat sich befreit!");
+      }
+    }
+    renderer.render(stage.scene, cam);
+    c.raf = requestAnimationFrame(c.frame);
+  };
+
+  // Wischen: die Geschwindigkeit beim Loslassen bestimmt, wohin der Knopf fliegt
+  ball.onpointerdown = e => {
+    if (c.phase !== "aim") return;
+    ball.setPointerCapture(e.pointerId);
+    c.drag = [{ x: e.clientX, y: e.clientY, t: e.timeStamp }];
+  };
+  ball.onpointermove = e => {
+    if (!c.drag) return;
+    c.drag.push({ x: e.clientX, y: e.clientY, t: e.timeStamp });
+    if (c.phase === "aim") put(e.clientX, e.clientY);
+  };
+  ball.onpointerup = e => {
+    if (!c.drag) return;
+    const end = { x: e.clientX, y: e.clientY, t: e.timeStamp };
+    const last = c.drag[c.drag.length - 1];           // Schwung aus den letzten Bewegungen, nicht aus dem Loslassen
+    const start = [...c.drag].reverse().find(p => last.t - p.t > 90) || c.drag[0];
+    const dt = Math.max(0.05, (last.t - start.t) / 1000), vx = (last.x - start.x) / dt, vy = (last.y - start.y) / dt;
+    c.drag = null;
+    if (end.t - last.t > 300 || vy > -250) return put(...home());            // zu zaghaft: zählt nicht als Wurf
+    c.throwBall([end.x, end.y], vx, vy);
+  };
+  ball.onpointercancel = () => { c.drag = null; put(...home()); };
+  // Tastatur: gerader Wurf auf das Wesen
+  ball.onkeydown = e => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    e.preventDefault();
+    const t = target(), from = home();
+    c.throwBall(from, (t.x - from[0]) / 0.3, (t.y - from[1]) / 0.3);
+  };
+  $("catch-close").onclick = closeCatch;
+  c.target = target;
+  c.raf = requestAnimationFrame(c.frame);
+}
+// Album-Ansicht: gefangenes Wesen mit dem Finger drehen
+function viewWesen(kind) {
+  if (catching) return;
+  const box = $("catcher");
+  box.style.setProperty("--c", kind.color + "aa");
+  box.hidden = false;
+  const W = box.clientWidth, H = box.clientHeight, renderer = makeRenderer(W, H, Math.min(2, devicePixelRatio));
+  box.prepend(renderer.domElement);
+  const model = wesenModel(kind.name), stage = wesenStage(model, kind.color), cam = new THREE.PerspectiveCamera(30, W / H, 0.1, 200);
+  placeCamera(cam, stage.mid, stage.radius, 0.8, 0);
+  const c = catching = { renderer, stage };
+  $("catch-head").replaceChildren(el("b", kind.name), el("span", RARITY[kind.rarity].label + " · " + kind.vehicle + " · " + caughtWesen()[kind.name].n + "× gefangen"));
+  $("catch-msg").textContent = ""; $("catch-left").textContent = "Zum Drehen wischen";
+  $("catch-ball").hidden = true; $("catch-ring").hidden = true;
+  $("catch-close").textContent = "Schließen";
+  $("catch-close").onclick = closeCatch;
+  let last = null, turn = 0.4, held = false;
+  renderer.domElement.onpointerdown = e => { held = true; last = e.clientX; renderer.domElement.setPointerCapture(e.pointerId); };
+  renderer.domElement.onpointermove = e => { if (held) { turn += (e.clientX - last) * 0.012; last = e.clientX; } };
+  renderer.domElement.onpointerup = renderer.domElement.onpointercancel = () => held = false;
+  const spin = () => { if (!held) turn += 0.006; model.rotation.y = turn; renderer.render(stage.scene, cam); c.raf = requestAnimationFrame(spin); };
+  spin();
+}
+function closeCatch() {
+  if (!catching) return;
+  const c = catching;
+  catching = null;
+  cancelAnimationFrame(c.raf);
+  c.renderer.domElement.remove();
+  dropRenderer(c.renderer, c.stage.scene);
+  $("catcher").hidden = true;
+  if (c.wild) {
+    // Erledigt (gefangen oder geflohen)? Sonst bleibt das Wesen, bis seine Zeit abläuft
+    if (c.wild === hunt?.wild && (c.wild.over || c.wild.throws <= 0)) removeWild();
+    else if (hunt?.wild) wildBanner();
+  }
+  if (!c.wild?.practice && !$("sheet").hidden && $("sheet-title").textContent === "Minigames") showGames();
+}
+function practiceCatch() {
+  const kind = WESEN[Math.floor(Math.random() * WESEN.length)];
+  openCatch({ kind, practice: true, throws: HUNT.throws, line: "" });
+}
+// Abschnitt im Minigames-Menü: Schalter, Üben und Album
+function wesenSection() {
+  const on = huntOn(), all = caughtWesen(), found = WESEN.filter(w => all[w.name]).length;
+  const toggle = el("button", on ? "Wesen fangen: an" : "Wesen fangen aktivieren", on ? "" : "primary");
+  toggle.setAttribute("aria-pressed", String(on));
+  toggle.onclick = () => { store.set("wesen.on", !on); if (on) stopHunt(); else startHunt(); showGames(); };
+  const practice = el("button", "Fang üben");
+  practice.onclick = practiceCatch;
+  const dex = el("div", undefined, "dex");
+  for (const kind of WESEN) {
+    const have = all[kind.name], card = el("button", undefined, have ? "" : "unknown");
+    card.type = "button";
+    const img = el("img");
+    img.src = wesenThumb(kind.name); img.alt = have ? kind.name : "noch unbekannt";
+    card.append(img, el("b", have ? kind.name : "???"), el("small", kind.vehicle + (have ? " · ×" + have.n : "")));
+    card.onclick = () => have ? viewWesen(kind) : toast("Noch nicht gefangen. Halte beim Mitfahren Ausschau: " + kind.vehicle + " (" + RARITY[kind.rarity].label + ").");
+    dex.append(card);
+  }
+  return [el("h3", "Fahrzeugwesen (" + found + " von " + WESEN.length + ")"),
+    el("p", "Nur während du eingestiegen bist und fährst: Begegnest du einem passenden Fahrzeug, taucht manchmal sein Wesen auf."),
+    toggle, practice, dex];
+}
 // ---------- Minigames: Münzen auf der Strecke und Fahrzeugjagd ----------
 // Läuft nur beim Mitfahren (oder in der Probefahrt), Sammlung bleibt auf diesem Gerät
 const COIN_GAP = 150, COIN_REACH = 70;
@@ -2741,8 +3353,9 @@ function showGames() {
   $("sheet-body").replaceChildren(
     el("p", "Steig in einen Bus oder eine Bahn ein und tippe in der App auf „Ich bin eingestiegen“. Münzen antippen, sobald sie pulsieren. Fahrzeuge in deiner Nähe antippen, um sie zu sammeln."),
     toggle, ...(on ? [demo] : []),
-    el("h3", "Deine Sammlung"), stats,
+    el("h3", "Münzen und Fänge"), stats,
     ...(collection.length ? [...collection, reset] : [el("p", "Noch leer."), ...(t.points ? [reset] : [])]),
+    ...wesenSection(),
     el("p", "Spiel nur als Fahrgast. Die Sammlung bleibt auf diesem Gerät."));
 }
 
