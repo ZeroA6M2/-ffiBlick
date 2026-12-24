@@ -207,6 +207,27 @@
   .hits button.recent::before{content:"↺";display:inline-block;width:20px;color:var(--muted)}
   .hits button.forget{color:var(--muted);font-size:12px}
   #sheet .hits{max-height:40vh;overflow:auto}
+  /* Minigames */
+  #hud{flex-basis:100%;display:flex;gap:12px;align-items:center;font-size:13px;font-weight:700;border-top:1px solid var(--line);padding-top:8px}
+  #hud span:last-child{margin-left:auto;font-size:16px}
+  #hud small{flex-basis:100%;font-weight:500;color:var(--muted)}
+  #hud.wait{flex-wrap:wrap}
+  .coin,.catch{width:56px;height:56px;display:flex;align-items:center;justify-content:center;touch-action:none;user-select:none;-webkit-user-select:none;z-index:3}
+  .coin i{width:28px;height:28px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff3b0,#f5b301 60%,#c98a00);border:2px solid #fff;box-shadow:0 2px 8px #0006;opacity:.6;transform:scale(.8);box-sizing:border-box}
+  .coin.big i{width:36px;height:36px;box-shadow:0 0 0 4px #f5b30177,0 2px 8px #0006}
+  .coin.near i{opacity:1;animation:pulse .6s ease-in-out infinite alternate}
+  .catch span{padding:6px 10px;border-radius:14px;background:#111827;color:#fff;border:2px solid #fff;font:700 12px Inter,system-ui,sans-serif;white-space:nowrap;box-shadow:0 2px 10px #0007;margin-bottom:34px}
+  @keyframes pulse{from{transform:scale(1)}to{transform:scale(1.35)}}
+  .plus{font:800 17px Inter,system-ui,sans-serif;color:#b45309;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 6px #fff;pointer-events:none;z-index:4}
+  body.gaming #favorites,body.gaming #toggle,body.gaming #refresh,body.gaming #report{display:none}
+  body.gaming #follow{display:none}
+  body.gaming.following #fabs{bottom:calc(30px + env(safe-area-inset-bottom))}
+  @media (max-width:600px){body.gaming #top{display:none}body.gaming #ride,body.gaming #note{top:calc(12px + env(safe-area-inset-top))}body.gaming #note{top:calc(150px + env(safe-area-inset-top))}}
+  .stats{display:flex;gap:8px;margin:0 0 10px}
+  .stats div{flex:1;background:var(--soft);border-radius:12px;padding:8px;text-align:center;font-size:12px;color:var(--muted)}
+  .stats b{display:block;font-size:20px;color:var(--text)}
+  .coll{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 10px}
+  .coll small{color:var(--muted);margin-left:3px}
 </style>
 </head>
 <body>
@@ -229,6 +250,7 @@
 <div id="fabs">
   <button id="compass" class="glass" aria-label="Nach Norden ausrichten" title="Nach Norden ausrichten" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path id="needle" d="M12 3l4 9H8z"/><path d="M12 21l-4-9h8z"/></svg></button>
   <button id="favorites" class="glass" aria-label="Favoriten" title="Favoriten"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.700 1-5.800-4.3-4.1 5.9-.9z"/></svg></button>
+  <button id="games" class="glass" aria-label="Minigames" title="Minigames"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10a5 5 0 015 5v1.500a3.500 3.500 0 01-6.300 2.100L15 14.500H9l-.7 1.100A3.500 3.500 0 012 13.500V12a5 5 0 015-5z"/><path d="M7 10v3M5.500 11.500h3M16 10.500h.01M18 12.500h.01"/></svg></button>
   <button id="toggle" class="glass" aria-label="Ansicht und Einstellungen" title="Ansicht" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></svg></button>
   <button id="refresh" class="glass" aria-label="Daten auffrischen" title="Daten auffrischen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 10-2 6"/><path d="M20 4v7h-7"/></svg></button>
   <button id="locate" class="glass" aria-label="Zu meinem Standort" title="Mein Standort"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
@@ -259,7 +281,7 @@
   <div id="status">Karte wird geladen …</div>
 </div>
 <div id="follow" class="glass" hidden><span id="follow-text"></span><button id="follow-stop" aria-label="Verfolgen beenden">✕</button></div>
-<div id="ride" class="glass" hidden role="status"><span id="ride-text"></span><button id="ride-stay" hidden>Nein, fahre mit</button><button id="ride-off">Ausgestiegen</button></div>
+<div id="ride" class="glass" hidden role="status"><span id="ride-text"></span><button id="ride-stay" hidden>Nein, fahre mit</button><button id="ride-off">Ausgestiegen</button><div id="hud" hidden></div></div>
 <div id="note" class="glass" hidden role="status"></div>
 <div id="sheet" class="glass" hidden>
   <div id="grab" role="button" tabindex="0" aria-label="Fenster verkleinern oder vergrößern"></div>
@@ -1305,7 +1327,7 @@ const rideSegment = now => ride.segs.find(s => s.t1 >= now - ride.offset) || rid
 function rideText(text, ask) {
   $("ride-text").textContent = text;
   $("ride-stay").hidden = !ask;
-  $("ride-off").textContent = ask ? "Ja, ausgestiegen" : "Ausgestiegen";
+  $("ride-off").textContent = ask ? "Ja, ausgestiegen" : ride?.demo ? "Beenden" : "Ausgestiegen";
   $("ride").classList.toggle("ask", !!ask);
 }
 async function keepAwake() {
@@ -1318,7 +1340,8 @@ function endRide(message) {
   if (ride.watch !== undefined) navigator.geolocation.clearWatch(ride.watch);
   ride.lock?.release().catch(() => {});
   clearInterval(ride.timer);
-  const id = ride.id;
+  const id = ride.id, result = stopGame();
+  if (result) message = (message ? message + " " : "") + result;
   ride = null;
   $("ride").hidden = true;
   document.body.classList.remove("riding");
@@ -1327,8 +1350,8 @@ function endRide(message) {
   if (message) toast(message);
 }
 
-async function startRide(tripId, name, mode, to) {
-  if (!navigator.geolocation) return toast("Dieser Browser kann keinen Standort liefern.");
+async function startRide(tripId, name, mode, to, demo) {
+  if (!demo && !navigator.geolocation) return toast("Dieser Browser kann keinen Standort liefern.");
   endRide();
   try {
     const trip = await api("v6/trip", { tripId });
@@ -1343,14 +1366,14 @@ async function startRide(tripId, name, mode, to) {
     if (to) end = segs.reduce((best, s, i) => meters([s.to.lon, s.to.lat], [to.lon, to.lat]) <
                                               meters([segs[best].to.lon, segs[best].to.lat], [to.lon, to.lat]) ? i : best, 0);
     ride = { id: tripId, name, mode, segs, end, offset: 0, index: -1, start: now, good: now, last: null,
-             off: null, atGoal: null, walk: null, asked: null, snooze: 0, terminus: end === segs.length - 1 && !last.cancelled };
+             demo: !!demo, off: null, atGoal: null, walk: null, asked: null, snooze: 0, terminus: end === segs.length - 1 && !last.cancelled };
     noteDelays(new Map([[tripId, [segs.find(x => x.t1 >= now) || last]]]), new Date());
     $("ride").hidden = false;
     $("note").hidden = true;
     document.body.classList.add("riding");
-    rideText("Linie " + name + " · suche deinen Standort …");
+    rideText("Linie " + name + (demo ? " · Probefahrt ohne GPS\nPunkte zählen nicht" : " · suche deinen Standort …"));
     closeSheet();
-    ride.watch = navigator.geolocation.watchPosition(
+    if (!demo) ride.watch = navigator.geolocation.watchPosition(
       p => rideFix([p.coords.longitude, p.coords.latitude], p.coords.accuracy, Date.now()),
       e => { if (e.code === 1) endRide("Ohne Standortfreigabe geht Mitfahren nicht."); },
       { enableHighAccuracy: true, maximumAge: 2000 });
@@ -1358,6 +1381,7 @@ async function startRide(tripId, name, mode, to) {
     keepAwake();
     draw();
     startFollow(tripId);
+    startGame();
   } catch (e) { toast("Mitfahren nicht möglich (" + e.message + ")."); }
 }
 
@@ -1367,6 +1391,7 @@ function rideFix(pos, accuracy, now) {
   const speed = ride.last ? meters(ride.last.pos, pos) / Math.max(1, (now - ride.last.time) / 1000) : null;
   ride.last = { pos, time: now };
   ride.good = now;
+  if (speed !== null && speed >= 4) ride.fast = now;     // schneller als zu Fuß
   // Abschnitt suchen: nach dem ersten Treffer nur noch in der Nähe und vorwärts
   const from = ride.index < 0 ? 0 : Math.max(0, ride.index - 1);
   const to = ride.index < 0 ? ride.segs.length : Math.min(ride.segs.length, ride.index + 4);
@@ -1423,6 +1448,7 @@ function askExit(now, text) {
 function rideTick() {
   if (!ride) return;
   const now = Date.now(), end = ride.segs[ride.segs.length - 1];
+  if (ride.demo) { if (now > end.t1) endRide("Die Probefahrt ist zu Ende."); return; }
   if (now - ride.good > 10 * 60000) return endRide("Seit 10 Minuten kein Standort. Mitfahren beendet.");
   if (now - end.t1 - Math.max(0, ride.offset) > 5 * 60000) return endRide("Die Fahrt ist zu Ende.");
   if (now - ride.good > 20000 && !ride.asked)
@@ -1455,6 +1481,219 @@ function boardButton(tripId, name, mode, to) {
   b.type = "button";
   b.onclick = () => startRide(tripId, name, mode, to);
   return b;
+}
+
+// ---------- Minigames: Münzen auf der Strecke und Fahrzeugjagd ----------
+// Läuft nur beim Mitfahren (oder in der Probefahrt), Sammlung bleibt auf diesem Gerät
+const COIN_GAP = 150, COIN_REACH = 70;
+const CATCH = { bus: 20, tram: 25, ubahn: 30, sbahn: 40, train: 60, fern: 150 };
+const KIND_NAMES = { bus: "Busse", tram: "Trams", ubahn: "U-Bahnen", sbahn: "S-Bahnen", train: "Regionalzüge", fern: "Fernzüge" };
+let game = null;
+const gameOn = () => store.get("game.on", false);
+const gameTotal = () => ({ points: 0, coins: 0, caught: 0, rides: 0, lines: {}, ...store.get("game", {}) });
+
+function startGame() {
+  if (!ride || game || !gameOn()) return;
+  game = { points: 0, coins: 0, caught: 0, coinMarks: new Map(), catches: new Map(), done: new Set(), next: null, serial: 0 };
+  document.body.classList.add("gaming");
+  $("hud").hidden = false;
+  game.timer = setInterval(gameTick, 250);
+  gameTick();
+}
+function stopGame() {
+  if (!game) return "";
+  clearInterval(game.timer);
+  clearGameMarks();
+  const g = game;
+  game = null;
+  $("hud").hidden = true;
+  document.body.classList.remove("gaming");
+  if (!g.points) return "";
+  return g.points + " Punkte" + (ride?.demo ? " in der Probefahrt (nicht gespeichert)." : " gesammelt.");
+}
+function clearGameMarks() {
+  for (const m of game.coinMarks.values()) m.marker.remove();
+  for (const m of game.catches.values()) m.marker.remove();
+  game.coinMarks.clear(); game.catches.clear();
+}
+// Knopf auf der Karte; reagiert schon beim Berühren und stört das Verfolgen nicht
+function gameMark(cls, child, pos, label, take) {
+  const node = el("button", undefined, cls);
+  node.type = "button";
+  node.setAttribute("aria-label", label);
+  node.append(child);
+  for (const type of ["mousedown", "touchstart", "click", "dblclick"]) node.addEventListener(type, e => e.stopPropagation(), { passive: true });
+  node.addEventListener("pointerdown", e => { e.stopPropagation(); take(); });
+  node.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); take(); } });
+  return new maplibregl.Marker({ element: node }).setLngLat(pos).addTo(map);
+}
+// Zählt nur auf der Strecke und in Fahrt, nicht zu Fuß daneben
+function gameActive(now) {
+  return ride.demo || (ride.index >= 0 && !ride.off && now - (ride.fast || 0) < 180000);
+}
+// Streckenmeter ab Fahrtbeginn und zurück zur Kartenposition
+function routeStart(i) {
+  let sum = 0;
+  for (let n = 0; n < i; n++) { const s = ride.segs[n]; sum += s.len ??= pathLength(s.path); }
+  return sum;
+}
+function routePoint(m) {
+  for (const s of ride.segs) {
+    s.len ??= pathLength(s.path);
+    if (m <= s.len) return along(s.path, m).pos;
+    m -= s.len;
+  }
+  return null;
+}
+function gameScore(points, pos, text) {
+  game.points += points;
+  if (!ride.demo) {
+    const t = gameTotal();
+    if (!game.counted) { t.rides++; game.counted = true; }
+    t.points += points;
+    if (text) { t.caught++; t.lines[text] = (t.lines[text] || 0) + 1; } else t.coins++;
+    store.set("game", t);
+  }
+  const pop = new maplibregl.Marker({ element: el("div", "+" + points, "plus"), offset: [0, -30] }).setLngLat(pos).addTo(map);
+  setTimeout(() => pop.remove(), 900);
+  navigator.vibrate?.(30);
+  gameHud();
+}
+function gameHud(wait) {
+  const parts = [el("span", "Münzen " + game.coins), el("span", "Fänge " + game.caught), el("span", game.points + " Pkt")];
+  if (wait) parts.push(el("small", wait));
+  $("hud").classList.toggle("wait", !!wait);
+  $("hud").replaceChildren(...parts);
+}
+function takeCoin(at) {
+  const coin = game?.coinMarks.get(at);
+  if (!coin) return;
+  if (!coin.near) return;                       // zu früh: die Münze bleibt liegen
+  const points = coin.big ? 50 : coin.gap <= 30 ? 15 : 10;
+  const pos = coin.marker.getLngLat();
+  coin.marker.remove(); game.coinMarks.delete(at);
+  game.coins++;
+  gameScore(points, pos);
+}
+function takeVehicle(id) {
+  const c = game?.catches.get(id);
+  if (!c) return;
+  const pos = c.marker.getLngLat();
+  c.marker.remove(); game.catches.delete(id); game.done.add(id);
+  game.caught++;
+  gameScore(CATCH[c.type], pos, c.type + "|" + c.name);
+}
+function gameTick() {
+  if (!game || !ride) return;
+  const now = Date.now(), own = shown.get(ride.id);
+  if (ride.demo) ride.index = ride.segs.indexOf(rideSegment(now));
+  // Nach dem Verschieben der Karte wieder zum eigenen Fahrzeug zurück
+  if (!follow && $("sheet").hidden && !pointerDown && now > holdUntil + 6000) startFollow(ride.id);
+  const i = own ? ride.segs.indexOf(own.seg) : -1;
+  if (!gameActive(now) || i < 0) {
+    clearGameMarks();
+    return gameHud("Das Spiel startet, sobald dein Fahrzeug auf der Strecke fährt.");
+  }
+  const me = routeStart(i) + project(own.seg.path, own.pos).dist;
+
+  // Münzen: alle 150 m, jede zehnte ist groß
+  game.next ??= me + 100;
+  if (game.next < me - 20) game.next = me + 60;              // nach Funkloch nicht alles nachlegen
+  for (; game.next < me + 450; game.next += COIN_GAP) {
+    const pos = routePoint(game.next);
+    if (!pos) break;
+    const big = ++game.serial % 10 === 0, at = game.next;
+    const marker = gameMark("coin" + (big ? " big" : ""), el("i"), pos, "Münze einsammeln", () => takeCoin(at));
+    game.coinMarks.set(at, { marker, big });
+  }
+  for (const [at, coin] of game.coinMarks) {
+    coin.gap = at - me;
+    if (coin.gap < -25) { coin.marker.remove(); game.coinMarks.delete(at); continue; }   // verpasst
+    coin.near = coin.gap <= COIN_REACH;
+    coin.marker.getElement().classList.toggle("near", coin.near);
+  }
+
+  // Fahrzeugjagd: andere Fahrzeuge in der Nähe
+  for (const [id, v] of shown) {
+    if (id === ride.id || game.done.has(id)) continue;
+    const d = meters(own.pos, v.pos);
+    let c = game.catches.get(id);
+    if (!c && d < 160 && game.catches.size < 3) {
+      const type = FAR.has(v.seg.mode) ? "fern" : KIND[v.seg.mode];
+      if (!(type in CATCH)) continue;
+      const tag = el("span", v.name + " fangen");
+      tag.style.background = lineColor(v.seg);
+      c = { type, name: v.name, marker: gameMark("catch", tag, v.pos, "Linie " + v.name + " fangen", () => takeVehicle(id)) };
+      game.catches.set(id, c);
+    }
+    if (c) c.marker.setLngLat(v.pos);
+  }
+  for (const [id, c] of game.catches) if (!shown.has(id) || meters(own.pos, shown.get(id).pos) > 200) {
+    c.marker.remove(); game.catches.delete(id);
+  }
+  gameHud();
+}
+// Spielansicht: Fahrtrichtung zeigt nach oben, das Fahrzeug sitzt unterhalb der Mitte
+function gameView(id, v) {
+  if (!game || ride?.id !== id) return null;
+  const i = ride.segs.indexOf(v.seg);
+  if (i < 0) return null;
+  const goal = routePoint(routeStart(i) + project(v.seg.path, v.pos).dist + 90);
+  if (!goal || meters(v.pos, goal) < 20) return null;
+  const east = (goal[0] - v.pos[0]) * Math.cos(v.pos[1] * Math.PI / 180), north = goal[1] - v.pos[1];
+  const length = meters(v.pos, goal), f = Math.min(1, 60 / length);
+  return { center: [v.pos[0] + (goal[0] - v.pos[0]) * f, v.pos[1] + (goal[1] - v.pos[1]) * f],
+           bearing: Math.atan2(east, north) * 180 / Math.PI, zoom: map.getZoom() > 16.9 ? 16.6 : map.getZoom() };
+}
+// Probefahrt: ein Fahrzeug in der Kartenmitte begleiten, ohne Standort
+function tryGame() {
+  const c = map.getCenter(), now = Date.now();
+  const near = [...shown].filter(([, v]) => v.seg.t1 > now - 10000)
+    .sort((a, b) => meters([c.lng, c.lat], a[1].pos) - meters([c.lng, c.lat], b[1].pos))[0];
+  if (!near) return toast("Kein Fahrzeug in Sicht. Zoom an eine befahrene Stelle heran und versuch es erneut.");
+  startRide(near[0], near[1].name, near[1].seg.mode, null, true);
+}
+function showGames() {
+  openSheet("Minigames");
+  drawPath([], []);
+  sheetRefresh = null;
+  const on = gameOn(), t = gameTotal();
+  const toggle = el("button", on ? "Münz- und Fahrzeugjagd: an" : "Münz- und Fahrzeugjagd aktivieren", on ? "" : "primary");
+  toggle.setAttribute("aria-pressed", String(on));
+  toggle.onclick = () => {
+    store.set("game.on", !on);
+    if (on) stopGame(); else startGame();
+    showGames();
+  };
+  const demo = el("button", "Probefahrt ohne GPS");
+  demo.onclick = tryGame;
+  const stats = el("div", undefined, "stats");
+  for (const [value, label] of [[t.points, "Punkte"], [t.coins, "Münzen"], [t.caught, "Fänge"], [t.rides, "Fahrten"]]) {
+    const box = el("div", label);
+    box.prepend(el("b", String(value)));
+    stats.append(box);
+  }
+  const collection = [];
+  for (const [type, title] of Object.entries(KIND_NAMES)) {
+    const found = Object.entries(t.lines).filter(([k]) => k.startsWith(type + "|"));
+    if (!found.length) continue;
+    const row = el("div", undefined, "coll");
+    for (const [key, count] of found) {
+      const item = el("span");
+      item.append(el("span", key.slice(type.length + 1), "badge"), el("small", "×" + count));
+      item.firstChild.style.cssText = "background:var(--strong);color:var(--on-strong)";
+      row.append(item);
+    }
+    collection.push(el("h3", title + " (" + found.length + (found.length === 1 ? " Linie)" : " Linien)")), row);
+  }
+  const reset = el("button", "Sammlung löschen");
+  reset.onclick = () => { if (confirm("Punkte und Sammlung wirklich löschen?")) { store.set("game", {}); showGames(); } };
+  $("sheet-body").replaceChildren(
+    el("p", "Steig in einen Bus oder eine Bahn ein und tippe in der App auf „Ich bin eingestiegen“. Münzen antippen, sobald sie pulsieren. Fahrzeuge in deiner Nähe antippen, um sie zu sammeln."),
+    toggle, ...(on ? [demo] : []),
+    el("h3", "Deine Sammlung"), stats,
+    ...(collection.length ? [...collection, reset] : [el("p", "Noch leer."), ...(t.points ? [reset] : [])]),
+    el("p", "Spiel nur als Fahrgast. Die Sammlung bleibt auf diesem Gerät."));
 }
 
 // Linienverlauf eines Fahrzeugs oder einer Abfahrt
@@ -2045,7 +2284,7 @@ function followInfo() {
   follow.seen = now;
   const d = delayText(v.seg.arrival, v.seg.realTime ? v.seg.scheduledArrival : null);
   $("follow-text").textContent = "Linie " + v.name + " · nächster Halt " + v.seg.to.name + ", " +
-    clock(v.seg.arrival) + (d ? " (" + d.trim() + " Min.)" : "") + (ride?.id === follow.id && ride.index >= 0 ? " · dein GPS" : v.seg.realTime ? " · Position geschätzt" : " · Position geschätzt, nur Fahrplan") +
+    clock(v.seg.arrival) + (d ? " (" + d.trim() + " Min.)" : "") + (ride?.id === follow.id && ride.index >= 0 && !ride.demo ? " · dein GPS" : v.seg.realTime ? " · Position geschätzt" : " · Position geschätzt, nur Fahrplan") +
     "\n" + delayAge(follow.id, v.seg);
 }
 function followCamera() {
@@ -2055,8 +2294,14 @@ function followCamera() {
   if (follow.first) {
     follow.first = false;
     holdUntil = now + 900;
-    map.easeTo({ center: v.pos, zoom: Math.max(map.getZoom(), 17), duration: 800 }, { follow: true });
-  } else map.jumpTo({ center: v.pos }, { follow: true });
+    const ahead = gameView(follow.id, v);
+    map.easeTo({ center: v.pos, zoom: Math.max(map.getZoom(), 17), ...ahead, duration: 800 }, { follow: true });
+  } else {
+    const ahead = gameView(follow.id, v);
+    // weich in Fahrtrichtung drehen
+    if (ahead) ahead.bearing = map.getBearing() + ((ahead.bearing - map.getBearing() + 540) % 360 - 180) * 0.08;
+    map.jumpTo({ center: v.pos, ...ahead }, { follow: true });
+  }
 }
 function initFollow() {
   const box = map.getCanvasContainer(), hold = () => holdUntil = Date.now() + 700;
@@ -2286,7 +2531,7 @@ function initExtras() {
   map.on("click", e => {
     const { x, y } = e.point, area = [[x - 12, y - 12], [x + 12, y + 12]];
     const hit = pick(e.point);
-    if (hit) return startFollow(hit);
+    if (hit) return game && hit !== ride.id ? undefined : startFollow(hit);
     const stop = map.queryRenderedFeatures(area, { layers: ["stops", "path-stops"] })[0];
     if (!stop) return;
     if (stop.properties.id) return showStop(stop.properties.id, stop.properties.name);
@@ -2301,6 +2546,7 @@ function initExtras() {
   map.on("moveend", e => { if (e.follow) return; clearTimeout(stopTimer); stopTimer = setTimeout(loadStops, 700); });
   $("sheet-close").onclick = closeSheet;
   $("favorites").onclick = showFavorites;
+  $("games").onclick = showGames;
   $("refresh").onclick = () => refreshData($("refresh"));
   initFollow();
   loadStops();
