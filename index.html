@@ -551,6 +551,660 @@ function formation(mode) {
   return { cars: 3, length: 22, width: 3 };
 }
 
+// ---------- Fahrzeugmodelle nach Fotos (ohne Logos und Schriftzüge) ----------
+// Solobus (12 m) und Gelenkbus (vorne 10,6 m, hinten 6,8 m) im Stil der Dortmunder Busse; x nach vorn, y nach links, z nach oben
+function citaroParts(o) {
+  const part = o.part, F = part !== "rear", B = part !== "front";  // hat Front bzw. Heck
+  const L = part === "front" ? 10.6 : part === "rear" ? 6.8 : 12, W = 2.55, h = L / 2, w = W / 2, parts = [];
+  const C = { white: "#f3f3f0", red: "#d8232a", deep: "#a11d27", green: "#37a93c", black: "#15181c",
+              frame: "#9aa1a9", dark: "#22262b", glass: o.glass, roof: o.roof };
+  const add = (ring, z0, z1, col) => parts.push([ring, z0, z1, col]);
+  const block = (x, y, l, wd, z0, z1, col) => add(rect(x, y, l, wd), z0, z1, col);
+  // Wagenkasten zwischen x0 und x1; nur die äußeren Enden sind gerundet
+  const shell = (x0, x1, z0, z1, col, extra = 0, inset = 0) =>
+    add(outline(x0, x1 === h && F ? h - inset : x1, W + extra, x1 === h && F ? 0.42 : 0, x0 === -h && B ? 0.22 : 0), z0, z1, col);
+  const AXLES = part === "front" ? [2.5, -3.5] : part === "rear" ? [-0.3] : [3.2, -2.7];
+  // Unterer Teil mit Radausschnitten
+  const lower = (z0, z1, col, gap, extra = 0) => {
+    let x = -h;
+    for (const a of [...AXLES].reverse()) { shell(x, a - gap, z0, z1, col, extra); x = a + gap; }
+    shell(x, h, z0, z1, col, extra);
+  };
+  block(0, 0, L - 1.2, W - 0.7, 0.32, 1.05, C.dark);
+  lower(0.3, 0.78, C.red, 0.66);
+  lower(0.78, 0.9, C.red, 0.58);
+  lower(0.9, 1.04, C.white, 0.42);
+  shell(-h, h, 1.04, 1.32, C.white);
+  // Fensterband: durchgehend schwarz gerahmt
+  shell(-h, h, 1.32, 1.42, C.black, 0.004);
+  shell(-h, h, 1.42, 2.5, o.glass, -0.04, 0.02);
+  shell(-h, h, 2.5, 2.66, C.black, 0.004, 0.05);
+  for (let x = -h + 0.3; x < h - (F ? 1.6 : 0.2); x += 1.45) block(x, 0, 0.09, W, 1.42, 2.5, C.black);
+  if (B) block(-h + 0.55, 0, 1.1, W + 0.01, 1.32, 2.66, C.black);       // Motorturm hinten
+  // Dachkante: rot, vorne mit grünem Winkel
+  shell(-h, h, 2.66, 2.98, C.deep, 0, 0.12);
+  shell(-h, h - (F ? 0.1 : 0), 2.98, 3.06, C.green, 0.012, 0.1);
+  if (F) block(h - 1.05, 0, 0.9, W + 0.02, 2.66, 2.98, C.green);
+  shell(-h, h - (F ? 0.1 : 0), 3.06, 3.075, C.roof, -0.1, 0.12);
+  shell(-h + 0.15, h - (F ? 0.45 : 0.15), 3.075, 3.13, C.roof, -0.3);
+  // Dachaufbauten
+  const units = part === "front" ? [[2.0, 3.0, 0.27], [-1.6, 2.6, 0.19]] : part === "rear" ? [[-0.4, 3.4, 0.23]]
+    : [[2.6, 3.0, 0.27], [-1.0, 2.6, 0.19], [-4.0, 2.2, 0.23]];
+  for (const [x, len, height] of units) block(x, 0, len, W * 0.7, 3.13, 3.13 + height, C.roof);
+  if (B) for (const x of [-h + 1.5, -h + 2.4]) block(x, 0, 0.6, W * 0.42, 3.36, 3.4, C.frame);
+  // Türen rechts: vorne und Mitte, zweiflügelig
+  for (const x of part === "front" ? [h - 1.3, -1.2] : part === "rear" ? [1.4] : [h - 1.3, -0.35]) {
+    block(x, -w, 1.34, 0.07, 0.34, 2.52, C.black);
+    for (const d of [-0.31, 0.31]) {
+      block(x + d, -w - 0.03, 0.5, 0.04, 0.5, 2.4, o.glass);
+    }
+    block(x, -w - 0.045, 0.05, 0.03, 0.4, 2.45, C.frame);
+  }
+  // Radkästen innen dunkel
+  for (const a of AXLES) block(a, 0, 1.2, W - 0.5, 0.3, 0.95, C.black);
+  if (F) {
+  // Front: große Scheibe, Zielanzeige, Stoßfänger
+  block(h - 0.02, 0, 0.1, W - 0.5, 1.18, 2.5, o.glass);
+  block(h, 0, 0.09, W - 0.44, 1.1, 1.2, C.black);
+  block(h - 0.07, 0, 0.1, W - 0.42, 2.52, 2.96, C.black);
+  block(h - 0.005, 0.55, 0.03, 0.55, 2.66, 2.84, "#ffb000");    // Liniennummer
+  block(h - 0.005, -0.28, 0.03, 0.9, 2.69, 2.8, "#ffb000");     // Ziel
+  for (const y of [-0.45, 0.45]) block(h + 0.05, y, 0.04, 0.75, 1.24, 1.28, C.dark);   // Wischer
+  block(h + 0.02, 0, 0.07, W - 0.75, 0.38, 0.66, C.red);
+  for (const s of [-1, 1]) {
+    block(h - 0.02, s * w * 0.64, 0.1, 0.46, 0.72, 0.94, o.lit ? "#fffbe0" : "#dfe5ea");
+    // Spiegel an Armen von oben
+    block(h + 0.12, s * (w + 0.04), 0.3, 0.07, 2.66, 2.74, C.dark);
+    block(h + 0.3, s * (w + 0.14), 0.14, 0.22, 2.08, 2.72, C.dark);
+  }
+  block(h + 0.04, 0, 0.03, 0.62, 0.42, 0.56, "#f5f5f5");        // Kennzeichen
+  }
+  if (!F) block(h + 0.3, 0, 0.62, W - 0.2, 0.55, 2.9, "#3a3e44");       // Faltenbalg
+  if (B) {
+  // Heck
+  block(-h - 0.01, 0, 0.05, W - 0.6, 1.75, 2.45, o.glass);
+  for (const s of [-1, 1]) block(-h - 0.03, s * w * 0.74, 0.06, 0.18, 0.95, 1.6, "#e3262f");
+  for (let z = 0.62; z < 1.6; z += 0.16) block(-h - 0.015, 0, 0.04, W * 0.5, z, z + 0.06, C.dark);
+  }
+  return { parts, axles: AXLES, tris: [] };
+}
+// ICE: glatte Hülle aus Querschnitten, Farbbänder waagerecht. x nach vorn, y nach links, z nach oben
+const ICE = { white: "#f1f2f3", red: "#d9141e", black: "#151a21", glass: "#31465c", grey: "#8d949c", dark: "#2b2f35", roof: "#e2e5e9" };
+const NOSE = 8.5, TOP = 3.9, HALF = 1.47;
+// Ein Wagen; o.front = Kopf vorn, o.back = Kopf hinten. Liefert Dreiecke (solid, glow) und Quader (parts)
+function iceCar(L, o) {
+  const h = L / 2, parts = [], tris = [], glow = [];
+  const roof = o.roof || ICE.roof, glass = o.glass || ICE.glass;
+  const block = (x, y, l, w, z0, z1, col) => parts.push([rect(x, y, l, w), z0, z1, col]);
+  const nose = x => o.front && x > h - NOSE ? { u: (x - (h - NOSE)) / NOSE, end: 1 }
+                  : o.back && x < -h + NOSE ? { u: (-h + NOSE - x) / NOSE, end: -1 } : { u: 0, end: 0 };
+  const top = u => TOP - (TOP - 1.55) * Math.pow(u, 1.7);
+  const half = u => HALF * Math.sqrt(Math.max(0, 1 - 0.82 * Math.pow(u, 2.6)));
+  const bottom = u => 0.72 + 0.28 * Math.pow(u, 3);
+  const width = (u, z) => {                                        // oben rund, unten leicht eingezogen
+    const r = Math.max(0, (z - (top(u) - 1.15)) / 1.15), low = Math.max(0, (1.15 - z) / 0.45);
+    return half(u) * Math.sqrt(1 - 0.6 * r * r) * (1 - 0.07 * low * low);
+  };
+  const xs = new Set();
+  for (let x = -h; x < h; x += 1.6) xs.add(+x.toFixed(3));
+  xs.add(h);
+  for (const [end, on] of [[1, o.front], [-1, o.back]]) if (on)
+    for (let i = 0; i <= 22; i++) xs.add(+(end * (h - NOSE + NOSE * Math.sin(i / 22 * Math.PI / 2))).toFixed(3));
+  const slices = [...xs].sort((a, b) => a - b);
+  // Höhenstufen; der rote Streifen zieht zur Spitze hin nach unten
+  const levels = u => {
+    const drop = 0.42 * Math.pow(u, 2), edge = top(u) - 0.6;          // edge: Unterkante der Frontscheibe
+    const fit = z => Math.min(top(u), Math.max(bottom(u), z));
+    return [...[0.72, 0.95, 1.2, 1.48 - drop, 1.74 - drop, 1.93, 2.0, 2.66, 2.76, 3.0].map(z => fit(Math.min(z, edge))),
+            fit(edge), ...[3.38, 3.55, 3.68, 3.78, 3.85, TOP].map(z => fit(Math.max(z, edge)))];
+  };
+  const colorOf = (band, x) => {
+    const { u } = nose(x);
+    if (band === 0) return ICE.grey;
+    if (band === 3) return ICE.red;
+    if (band >= 5 && band <= 7 && u < 0.42) return ICE.black;       // Fensterband
+    if (band >= 10 && u > 0.14 && u < 0.64) return ICE.black;       // Frontscheibe
+    if (band >= 12) return u > 0 ? ICE.white : roof;
+    return ICE.white;
+  };
+  const quad = (a, b, c, d, col) => { tris.push([a, b, c, col], [a, c, d, col]); };
+  for (let i = 0; i < slices.length - 1; i++) {
+    const x0 = slices[i], x1 = slices[i + 1], u0 = nose(x0).u, u1 = nose(x1).u;
+    const z0 = levels(u0), z1 = levels(u1), mid = (x0 + x1) / 2;
+    for (let k = 0; k < z0.length - 1; k++) for (const s of [1, -1]) {
+      quad([x0, s * width(u0, z0[k]), z0[k]], [x1, s * width(u1, z1[k]), z1[k]],
+           [x1, s * width(u1, z1[k + 1]), z1[k + 1]], [x0, s * width(u0, z0[k + 1]), z0[k + 1]], colorOf(k, mid));
+    }
+    // Dach (auf der Nase: Frontscheibe) und Boden
+    const u = nose(mid).u, screen = u > 0.14 && u < 0.64;
+    for (const [f0, f1] of [[-1, -0.82], [-0.82, 0.82], [0.82, 1]]) {
+      const t0 = top(u0), t1 = top(u1), w0 = width(u0, t0), w1 = width(u1, t1);
+      quad([x0, f0 * w0, t0], [x1, f0 * w1, t1], [x1, f1 * w1, t1], [x0, f1 * w0, t0],
+        screen ? ICE.black : u > 0 ? ICE.white : roof);
+    }
+    const b0 = bottom(u0), b1 = bottom(u1), w0 = width(u0, b0), w1 = width(u1, b1);
+    quad([x0, -w0, b0], [x1, -w1, b1], [x1, w1, b1], [x0, w0, b0], ICE.dark);
+  }
+  // Stirnflächen
+  for (const [x, on] of [[h, o.front], [-h, o.back]]) {
+    const u = nose(x).u, z = levels(u);
+    for (let k = 0; k < z.length - 1; k++)
+      quad([x, -width(u, z[k]), z[k]], [x, width(u, z[k]), z[k]], [x, width(u, z[k + 1]), z[k + 1]], [x, -width(u, z[k + 1]), z[k + 1]], on ? ICE.white : ICE.dark);
+  }
+  // Drehgestelle, Unterflurkästen, Schürze
+  for (const c of [h - (o.front ? 6.2 : 3.2), -h + (o.back ? 6.2 : 3.2)]) {
+    block(c, 0, 3.6, 2.1, 0.32, 0.72, ICE.dark);
+    for (const x of [c - 1.15, c + 1.15]) for (const s of [-1, 1]) {
+      block(x, s * 0.98, 0.92, 0.22, 0, 0.82, "#0f1113");
+      block(x, s * 1.11, 0.34, 0.06, 0.24, 0.56, ICE.grey);
+    }
+  }
+  block(0, 0, L * 0.36, 2.55, 0.34, 0.74, "#c3c8ce");
+  // Fenster im schwarzen Band und Türen, auf beiden Seiten
+  const from = -h + (o.back ? NOSE * 0.75 : 0.7), to = h - (o.front ? NOSE * 0.75 : 0.7);
+  const doors = o.front || o.back ? [o.front ? h - NOSE - 0.4 : -h + NOSE + 0.4] : [-h + 1.7, h - 1.7];
+  const n = Math.round((to - from) / 1.9);
+  for (let i = 0; i < n; i++) {
+    const x = from + (i + 0.5) * (to - from) / n;
+    if (doors.some(d => Math.abs(d - x) < 1.3)) continue;
+    block(x, 0, (to - from) / n - 0.35, HALF * 2 + 0.012, 2.06, 2.6, glass);
+  }
+  for (const d of doors) {
+    block(d, 0, 1.15, HALF * 2 + 0.03, 0.95, 2.86, ICE.black);
+    block(d, 0, 1.02, HALF * 2 + 0.045, 1.0, 2.8, ICE.white);
+    block(d, 0, 1.02, HALF * 2 + 0.055, 1.48, 1.74, ICE.red);
+    block(d, 0, 0.5, HALF * 2 + 0.065, 1.95, 2.55, glass);
+  }
+  // Übergänge zum Nachbarwagen
+  if (!o.front) block(h + 0.25, 0, 0.5, 2.3, 1.0, 3.45, ICE.dark);
+  // Lichter an der Spitze
+  for (const [end, on, lamp] of [[1, o.front, o.lit ? "#fffbe0" : "#e8eef4"], [-1, o.back, "#e3262f"]]) if (on) {
+    const u = 0.9, z = 1.22;
+    for (const s of [-1, 1]) parts.push([rect(end * (h - NOSE * (1 - u)), s * (width(u, z) - 0.02), 0.55, 0.1), z, z + 0.16, lamp]);
+  }
+  // Dachaufbauten
+  if (!o.front && !o.back) for (const x of [-L * 0.22, L * 0.22]) block(x, 0, L * 0.2, 1.5, TOP - 0.02, TOP + 0.16, "#b9bfc6");
+  if (o.pantograph) {
+    block(0, 0, 1.8, 1.2, TOP, TOP + 0.18, ICE.dark);
+    for (const [x, z] of [[-0.55, 0.18], [-0.2, 0.42], [0.15, 0.66], [-0.2, 0.9]]) block(x, 0, 0.5, 0.1, TOP + z, TOP + z + 0.24, ICE.dark);
+    block(-0.35, 0, 0.25, 1.9, TOP + 1.14, TOP + 1.22, "#1c1f24");
+  }
+  return { parts, tris };
+}
+// Dreiecke mit nach außen zeigenden, geglätteten Normalen anhängen
+function mesh(out, tris) {
+  const sum = new Map(), key = p => p.map(v => v.toFixed(3)).join();
+  const faces = [];
+  for (let [a, b, c, col] of tris) {
+    const u = b.map((v, i) => v - a[i]), v = c.map((w, i) => w - a[i]);
+    let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    const len = Math.hypot(...n);
+    if (len < 1e-7) continue;
+    n = n.map(x => x / len);
+    const m = [(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3, (a[2] + b[2] + c[2]) / 3];
+    // nach außen: weg von der Längsachse (Stirnflächen: nach vorn bzw. hinten)
+    const ref = Math.abs(n[0]) > 0.95 ? [m[0], 0, 0] : [0, m[1], m[2] - 2.1];
+    if (n[0] * ref[0] + n[1] * ref[1] + n[2] * ref[2] < 0) { [b, c] = [c, b]; n = n.map(x => -x); }
+    faces.push([a, b, c, n, col]);
+    for (const p of [a, b, c]) { const s = sum.get(key(p)) || []; s.push(n); sum.set(key(p), s); }
+  }
+  for (const [a, b, c, n, col] of faces) {
+    const color = new THREE.Color(col);
+    for (const p of [a, b, c]) {
+      // nur ähnlich gerichtete Flächen mitteln, damit Kanten scharf bleiben
+      const near = sum.get(key(p)).filter(m => m[0] * n[0] + m[1] * n[1] + m[2] * n[2] > 0.75);
+      const s = near.reduce((t, m) => [t[0] + m[0], t[1] + m[1], t[2] + m[2]], [0, 0, 0]), l = Math.hypot(...s) || 1;
+      out.pos.push(...p); out.normal.push(s[0] / l, s[1] / l, s[2] / l); out.color.push(color.r, color.g, color.b);
+    }
+  }
+}
+// RRX (Doppelstock-Triebzug): Endwagen einstöckig mit weißer Nase, Mittelwagen zweistöckig
+const RRX = { body: "#5e5853", white: "#f2f2f0", orange: "#f08a14", black: "#14171b", glass: "#33485e",
+              dot: "#e9e8e5", dark: "#282a2e", roof: "#3c3e42", grey: "#9a9da1" };
+const RNOSE = 4.6, RHALF = 1.4;
+// DB Regio: gleiche Bauart, rot mit hellgrauer Schürze, weißer Linie und grauen Türen
+const DBR = { ...RRX, body: "#d5141d", skirt: "#c6c9cc", door: "#dfe1e3", roof: "#a5121a", nose: "#d5141d", line: "#f4f4f2" };
+function rrxCar(L, o) {
+  const P = o.db ? DBR : RRX;
+  const h = L / 2, parts = [], tris = [], glow = [];
+  const end = o.front || o.back, H = end ? 4.3 : 4.6, glass = o.glass || RRX.glass;
+  const block = (x, y, l, w, z0, z1, col) => parts.push([rect(x, y, l, w), z0, z1, col]);
+  const uAt = x => o.front && x > h - RNOSE ? (x - (h - RNOSE)) / RNOSE : o.back && x < -h + RNOSE ? (-h + RNOSE - x) / RNOSE : 0;
+  const top = u => H - (H - 2.25) * Math.pow(u, 2.1);
+  const bottom = u => 0.62 + 0.2 * Math.pow(u, 4);
+  const width = (u, z) => {
+    const r = Math.max(0, (z - (top(u) - 0.95)) / 0.95), low = Math.max(0, (1.05 - z) / 0.45);
+    return RHALF * Math.sqrt(Math.max(0, 1 - 0.6 * Math.pow(u, 2.6))) * Math.sqrt(1 - 0.5 * r * r) * (1 - 0.07 * low * low);
+  };
+  // Weiße Nase mit schräger Kante: weiter oben reicht das Weiß weiter nach hinten
+  const reach = z => 3.4 + (z - 0.62) * 0.72;
+  const white = (x, z) => (o.front ? x - (h - reach(z)) : -1) > 0 || (o.back ? -h + reach(z) - x : -1) > 0;
+  // Dreieck an der Farbkante teilen
+  const split = (a, b, c, col) => {
+    for (const [sign, on] of [[1, o.front], [-1, o.back]]) {
+      if (!on || o.db || col !== RRX.body) continue;
+      const f = p => sign * p[0] - (h - reach(p[2]));
+      const v = [a, b, c], d = v.map(f);
+      if (d.every(x => x > 0)) { tris.push([a, b, c, RRX.white]); return; }
+      if (d.every(x => x <= 0)) continue;
+      const hi = [], lo = [];
+      for (let i = 0; i < 3; i++) {
+        const j = (i + 1) % 3;
+        (d[i] > 0 ? hi : lo).push(v[i]);
+        if ((d[i] > 0) !== (d[j] > 0)) {
+          const t = d[i] / (d[i] - d[j]), m = v[i].map((x, k) => x + t * (v[j][k] - x));
+          hi.push(m); lo.push(m);
+        }
+      }
+      for (let i = 2; i < hi.length; i++) tris.push([hi[0], hi[i - 1], hi[i], RRX.white]);
+      for (let i = 2; i < lo.length; i++) tris.push([lo[0], lo[i - 1], lo[i], col]);
+      return;
+    }
+    tris.push([a, b, c, col]);
+  };
+  const quad = (a, b, c, d, col) => { split(a, b, c, col); split(a, c, d, col); };
+  const xs = new Set();
+  for (let x = -h; x < h; x += 1.6) xs.add(+x.toFixed(3));
+  xs.add(h);
+  for (const [s, on] of [[1, o.front], [-1, o.back]]) if (on)
+    for (let i = 0; i <= 16; i++) xs.add(+(s * (h - RNOSE + RNOSE * Math.sin(i / 16 * Math.PI / 2))).toFixed(3));
+  const slices = [...xs].sort((a, b) => a - b);
+  const levels = u => {
+    const edge = top(u) - 0.75, fit = z => Math.min(top(u), Math.max(bottom(u), z));
+    return [...[0.62, 1.02, 1.5, 2.0, 2.5].map(z => fit(Math.min(z, edge))), fit(edge),
+            ...[H - 0.62, H - 0.32, H - 0.14, H - 0.04, H].map(z => fit(Math.max(z, edge)))];
+  };
+  const screen = u => u > 0.12 && u < 0.82;
+  for (let i = 0; i < slices.length - 1; i++) {
+    const x0 = slices[i], x1 = slices[i + 1], u0 = uAt(x0), u1 = uAt(x1), mid = uAt((x0 + x1) / 2);
+    const z0 = levels(u0), z1 = levels(u1);
+    for (let k = 0; k < z0.length - 1; k++) for (const s of [1, -1]) {
+      const col = k === 0 ? P.skirt || RRX.dark : k >= 5 && screen(mid) ? RRX.black : k >= 8 && !mid ? o.roof || P.roof : P.body;
+      quad([x0, s * width(u0, z0[k]), z0[k]], [x1, s * width(u1, z1[k]), z1[k]],
+           [x1, s * width(u1, z1[k + 1]), z1[k + 1]], [x0, s * width(u0, z0[k + 1]), z0[k + 1]], col);
+    }
+    const t0 = top(u0), t1 = top(u1), w0 = width(u0, t0), w1 = width(u1, t1);
+    quad([x0, -w0, t0], [x1, -w1, t1], [x1, w1, t1], [x0, w0, t0], screen(mid) ? RRX.black : mid ? P.nose || RRX.white : o.roof || P.roof);
+    const b0 = bottom(u0), b1 = bottom(u1);
+    quad([x0, -width(u0, b0), b0], [x1, -width(u1, b1), b1], [x1, width(u1, b1), b1], [x0, width(u0, b0), b0], RRX.dark);
+  }
+  for (const [x, on] of [[h, o.front], [-h, o.back]]) {
+    const u = uAt(x), z = levels(u);
+    for (let k = 0; k < z.length - 1; k++)
+      tris.push(...[[0, 1, 2], [0, 2, 3]].map(t => {
+        const p = [[x, -width(u, z[k]), z[k]], [x, width(u, z[k]), z[k]], [x, width(u, z[k + 1]), z[k + 1]], [x, -width(u, z[k + 1]), z[k + 1]]];
+        return [p[t[0]], p[t[1]], p[t[2]], on ? (k === 0 ? RRX.dark : k >= 3 ? RRX.black : P.nose || RRX.white) : RRX.dark];
+      }));
+  }
+  // Fläche auf der Seitenwand (beide Seiten), folgt der Rundung; lift = Abstand zur Wand
+  const patch = (xa, xb, za, zb, col, lift, lean = 0) => {
+    for (const s of [1, -1]) for (let i = 0; i < 3; i++) {
+      const a = za + (zb - za) * i / 3, b = za + (zb - za) * (i + 1) / 3;
+      const p = (x, z) => [x + lean * (z - za), s * (width(uAt(x), z) + lift), z];
+      tris.push([p(xa, a), p(xb, a), p(xb, b), col], [p(xa, a), p(xb, b), p(xa, b), col]);
+    }
+  };
+  const taken = [];                                            // hier keine Punkte
+  const window_ = (x, w, za, zb) => {
+    patch(x - w / 2 - 0.07, x + w / 2 + 0.07, za - 0.07, zb + 0.07, RRX.black, 0.012);
+    patch(x - w / 2, x + w / 2, za, zb, glass, 0.022);
+    taken.push([x - w / 2 - 0.25, x + w / 2 + 0.25, za - 0.25, zb + 0.25]);
+  };
+  const door = x => {
+    patch(x - 0.95, x + 0.95, 0.66, 3.08, RRX.black, 0.016);
+    for (const d of [-0.45, 0.45]) {
+      patch(x + d - 0.4, x + d + 0.4, 0.72, 3.0, P.door || RRX.orange, 0.03);
+      patch(x + d - 0.24, x + d + 0.24, 1.6, 2.72, glass, 0.04);
+    }
+    taken.push([x - 1.2, x + 1.2, 0.5, 3.3]);
+  };
+  if (!end) {
+    for (const d of [-6, 6]) door(d);
+    for (const x of [-3.3, -1.1, 1.1, 3.3]) { window_(x, 1.75, 1.3, 2.12); window_(x, 1.75, 3.12, 3.9); }
+    for (const x of [-9.6, 9.6]) window_(x, 2.0, 2.05, 2.9);
+    for (const x of [-9.6, 9.6]) window_(x, 1.2, H - 0.82, H - 0.52);
+  } else {
+    const s = o.front ? 1 : -1;                                // Richtung der Nase
+    for (const d of [h - 8.2, -h + 6]) door(s * d);
+    for (const x of [h - 11.4, h - 13.8, -h + 9.4, -h + 3]) window_(s * x, 1.7, 2.05, 2.95);
+    // Seitenfenster des Führerstands, schräg
+    patch(s * (h - 4.7), s * (h - 3.3), 2.3, 3.05, RRX.black, 0.02, s * -0.35);
+    taken.push([s * (h - 5.2) - 1, s * (h - 3) + 1, 2, 3.4]);
+  }
+  if (o.db) {                                                  // weiße Linie, zur Nase hin ansteigend
+    const from = -h + (o.back ? RNOSE : 0), to = h - (o.front ? RNOSE : 0);
+    patch(from, to, 1.02, 1.15, P.line, 0.018);
+    for (const [e, on] of [[1, o.front], [-1, o.back]]) if (on)
+      for (let i = 0; i < 16; i++) for (const side of [1, -1]) {     // glattes Band entlang der Nase
+        const at = (n, dz) => {
+          const t = n / 16, x = e * (h - RNOSE * (1 - t * 0.9)), z = 1.02 + 0.55 * t * t + dz;
+          return [x, side * (width(uAt(x), z) + 0.02), z];
+        };
+        tris.push([at(i, 0), at(i + 1, 0), at(i + 1, 0.13), P.line], [at(i, 0), at(i + 1, 0.13), at(i, 0.13), P.line]);
+      }
+    if (o.front) patch(h - 13, h - 5.5, H - 0.72, H - 0.63, "#f6c800", 0.018);   // 1. Klasse
+  }
+  // Punktraster: an den Wagenenden groß, zur Mitte hin kleiner
+  for (const [e, isNose] of [[1, o.front], [-1, o.back]]) {
+    if (isNose || o.db) continue;
+    for (let col = 0; col < 13; col++) for (let row = 0; row < (H - 1.5) / 0.42; row++) {
+      const x = e * (h - 0.3 - col * 0.44), z = 1.15 + row * 0.42 + (col % 2) * 0.21;
+      const r = 0.17 * (1 - col / 15);
+      if (z > H - 0.55 || r < 0.04 || taken.some(t => x > t[0] && x < t[1] && z > t[2] && z < t[3])) continue;
+      for (const s of [1, -1]) {
+        const at = a => [x + r * Math.cos(a), s * (width(0, z + r * Math.sin(a)) + 0.014), z + r * Math.sin(a)];
+        for (let i = 0; i < 8; i++) tris.push([[x, s * (width(0, z) + 0.014), z], at(i * Math.PI / 4), at((i + 1) * Math.PI / 4), RRX.dot]);
+      }
+    }
+  }
+  // Drehgestelle
+  for (const c of [h - (o.front ? 4.4 : 2.6), -h + (o.back ? 4.4 : 2.6)]) {
+    block(c, 0, 3.4, 2.0, 0.3, 0.64, RRX.dark);
+    for (const x of [c - 1.1, c + 1.1]) for (const s of [-1, 1]) {
+      block(x, s * 0.98, 0.9, 0.22, 0, 0.8, "#0f1113");
+      block(x, s * 1.11, 0.34, 0.06, 0.24, 0.54, RRX.grey);
+    }
+  }
+  block(0, 0, L * 0.3, 2.4, 0.3, 0.64, "#3a3d42");
+  if (!o.front) block(h + 0.25, 0, 0.5, 2.3, 0.9, H - 0.55, RRX.dark);
+  // Kupplung, Stoßleiste und Lichter
+  for (const [e, on, lamp] of [[1, o.front, o.lit ? "#fffbe0" : "#dfeeff"], [-1, o.back, "#e3262f"]]) if (on) {
+    block(e * (h + 0.2), 0, 0.45, 0.45, 0.72, 1.02, RRX.dark);
+    for (const s of [-1, 1]) block(e * (h + 0.02), s * 0.56, 0.08, 0.42, 1.55, 1.72, lamp);
+    block(e * (h - RNOSE * 0.6), 0, 0.3, 0.8, top(0.4) - 0.02, top(0.4) + 0.05, "#ffb000");
+  }
+  // Dachaufbauten
+  if (end) for (const x of [-4, 1]) block(x * (o.front ? 1 : -1), 0, 3.4, 1.9, H - 0.02, H + 0.22, RRX.dark);
+  else for (const x of [-9.6, 9.6]) block(x, 0, 3.2, 1.8, H - 0.02, H + 0.14, "#4a4d52");
+  if (o.pantograph) {
+    block(-4 * (o.front ? 1 : -1), 0, 1.8, 1.2, H + 0.22, H + 0.34, RRX.black);
+    const p = o.front ? -4 : 4;
+    for (const [x, z] of [[-0.55, 0.34], [-0.2, 0.56], [0.15, 0.78], [-0.2, 1.0]]) block(p + x, 0, 0.5, 0.1, H + z, H + z + 0.22, RRX.black);
+    block(p - 0.35, 0, 0.25, 1.9, H + 1.22, H + 1.3, RRX.black);
+  }
+  return { parts, tris };
+}
+// S-Bahn Rhein-Ruhr (nach Fotos): grüne Köpfe, Dachkante und Türen, hellgraue Seiten
+const SB = { green: "#56bd2b", deep: "#2f8a2b", light: "#e6e8e6", grey: "#7e848a", front: "#8d9298", black: "#161a1f",
+             glass: "#33485e", dark: "#34373c", roof: "#6f747a", yellow: "#f3c614", art: "#80868c" };
+const SNOSE = 3.6, SH = 3.75, SHALF = 1.5;
+function sbahnCar(L, o) {
+  const h = L / 2, parts = [], tris = [], glass = o.glass || SB.glass;
+  const block = (x, y, l, w, z0, z1, col) => parts.push([rect(x, y, l, w), z0, z1, col]);
+  const uAt = x => o.front && x > h - SNOSE ? (x - (h - SNOSE)) / SNOSE : o.back && x < -h + SNOSE ? (-h + SNOSE - x) / SNOSE : 0;
+  const top = u => SH - (SH - 2.2) * Math.pow(u, 2.3);
+  const bottom = u => 0.68 + 0.1 * Math.pow(u, 4);
+  const width = (u, z) => {
+    const r = Math.max(0, (z - (top(u) - 0.8)) / 0.8), low = Math.max(0, (1.05 - z) / 0.4);
+    return SHALF * Math.sqrt(1 - 0.34 * Math.pow(u, 2.6)) * Math.sqrt(1 - 0.42 * r * r) * (1 - 0.06 * low * low);
+  };
+  const quad = (a, b, c, d, col) => tris.push([a, b, c, col], [a, c, d, col]);
+  const cab = x => (o.front && x > h - 4) || (o.back && x < -h + 4);          // grüner Kopfbereich
+  const xs = new Set();
+  for (let x = -h; x < h; x += 1.6) xs.add(+x.toFixed(3));
+  xs.add(h);
+  for (const [s, on] of [[1, o.front], [-1, o.back]]) if (on) {
+    xs.add(+(s * (h - 4)).toFixed(3));
+    for (let i = 0; i <= 14; i++) xs.add(+(s * (h - SNOSE + SNOSE * Math.sin(i / 14 * Math.PI / 2))).toFixed(3));
+  }
+  const slices = [...xs].sort((a, b) => a - b);
+  const levels = u => [0.68, 1.12, 1.6, 2.2, 2.7, 3.12, 3.4, 3.58, 3.69, SH].map(z => Math.min(top(u), Math.max(bottom(u), z)));
+  for (let i = 0; i < slices.length - 1; i++) {
+    const x0 = slices[i], x1 = slices[i + 1], mx = (x0 + x1) / 2, u0 = uAt(x0), u1 = uAt(x1), u = uAt(mx);
+    const z0 = levels(u0), z1 = levels(u1);
+    for (let k = 0; k < z0.length - 1; k++) for (const s of [1, -1]) {
+      const col = k === 0 ? (cab(mx) ? SB.deep : SB.grey) : cab(mx) || k >= 5 ? SB.green : SB.light;
+      quad([x0, s * width(u0, z0[k]), z0[k]], [x1, s * width(u1, z1[k]), z1[k]],
+           [x1, s * width(u1, z1[k + 1]), z1[k + 1]], [x0, s * width(u0, z0[k + 1]), z0[k + 1]], col);
+    }
+    // Dach in Streifen; auf der Nase liegt in der Mitte die Frontscheibe
+    const t0 = top(u0), t1 = top(u1), w0 = width(u0, t0), w1 = width(u1, t1);
+    for (const [f0, f1] of [[-1, -0.82], [-0.82, 0.82], [0.82, 1]]) {
+      const mid = f0 === -0.82;
+      quad([x0, f0 * w0, t0], [x1, f0 * w1, t1], [x1, f1 * w1, t1], [x0, f1 * w0, t0],
+        u > 0.22 ? (mid ? SB.black : SB.green) : u > 0 ? SB.green : mid ? o.roof || SB.roof : SB.green);
+    }
+    const b0 = bottom(u0), b1 = bottom(u1);
+    quad([x0, -width(u0, b0), b0], [x1, -width(u1, b1), b1], [x1, width(u1, b1), b1], [x0, width(u0, b0), b0], SB.dark);
+  }
+  // Stirnflächen: am Kopf außen grün, in der Mitte weiß und grau
+  for (const [x, on] of [[h, o.front], [-h, o.back]]) {
+    const u = uAt(x), z = levels(u);
+    for (let k = 0; k < z.length - 1; k++) for (const [f0, f1] of [[-1, -0.78], [-0.78, 0.78], [0.78, 1]]) {
+      const col = !on ? SB.dark : f0 !== -0.78 ? (k ? SB.green : SB.deep) : k === 0 ? SB.black : k === 1 ? "#f2f3f2" : SB.front;
+      quad([x, f0 * width(u, z[k]), z[k]], [x, f1 * width(u, z[k]), z[k]], [x, f1 * width(u, z[k + 1]), z[k + 1]], [x, f0 * width(u, z[k + 1]), z[k + 1]], col);
+    }
+  }
+  // Flächen auf der Seitenwand, beide Seiten
+  const patch = (xa, xb, za, zb, col, lift) => {
+    for (const s of [1, -1]) for (let i = 0; i < 3; i++) {
+      const a = za + (zb - za) * i / 3, b = za + (zb - za) * (i + 1) / 3;
+      const p = (x, z) => [x, s * (width(uAt(x), z) + lift), z];
+      tris.push([p(xa, a), p(xb, a), p(xb, b), col], [p(xa, a), p(xb, b), p(xa, b), col]);
+    }
+  };
+  const window_ = (x, w, za, zb) => {
+    patch(x - w / 2 - 0.07, x + w / 2 + 0.07, za - 0.07, zb + 0.07, SB.black, 0.012);
+    patch(x - w / 2, x + w / 2, za, zb, glass, 0.022);
+  };
+  const door = x => {
+    patch(x - 0.83, x + 0.83, 0.82, 3.14, SB.deep, 0.016);
+    for (const d of [-0.39, 0.39]) {
+      patch(x + d - 0.36, x + d + 0.36, 0.86, 3.08, SB.green, 0.028);
+      patch(x + d - 0.2, x + d + 0.2, 1.65, 2.85, SB.black, 0.036);
+      patch(x + d - 0.15, x + d + 0.15, 1.7, 2.8, glass, 0.044);
+    }
+    patch(x - 0.83, x + 0.83, 0.72, 0.85, SB.yellow, 0.03);
+  };
+  // Aufteilung: drei Türen je Wagen, dazwischen Fenster
+  const lo = -h + (o.back ? 4.2 : 0.35), hi = h - (o.front ? 4.2 : 0.35), span = hi - lo;
+  const doors = [0.17, 0.5, 0.83].map(f => lo + f * span);
+  doors.forEach(door);
+  const edges = [lo, ...doors.flatMap(d => [d - 0.95, d + 0.95]), hi];
+  for (let i = 0; i < edges.length; i += 2) {
+    const a = edges[i], b = edges[i + 1], free = b - a, n = Math.max(1, Math.round(free / 1.7));
+    if (free < 0.7) continue;
+    for (let j = 0; j < n; j++) window_(a + (j + 0.5) * free / n, free / n - 0.28, 1.95, 2.9);
+    // kleine Stadtsilhouetten unter den Fenstern
+    const x = (a + b) / 2;
+    if (i % 4 === 0) { patch(x - 0.05, x + 0.05, 1.18, 1.75, SB.art, 0.014); patch(x - 0.16, x + 0.16, 1.55, 1.66, SB.art, 0.015); }
+    else { for (const d of [-0.3, 0, 0.3]) patch(x + d - 0.1, x + d + 0.1, 1.18, d ? 1.5 : 1.68, SB.art, 0.014); }
+  }
+  for (const [e, on] of [[1, o.front], [-1, o.back]]) if (on) {
+    patch(Math.min(e * (h - 3.6), e * (h - 2.9)), Math.max(e * (h - 3.6), e * (h - 2.9)), 1.15, 3.0, SB.deep, 0.016);   // Führerstandstür
+    window_(e * (h - 3.25), 0.34, 2.0, 2.85);
+    if (e > 0) patch(h - 6.6, h - 4.2, 3.04, 3.2, SB.yellow, 0.02);             // 1. Klasse
+  }
+  // Drehgestelle, Unterflurkästen
+  for (const c of [h - (o.front ? 3.4 : 1.9), -h + (o.back ? 3.4 : 1.9)]) {
+    block(c, 0, 2.9, 2.1, 0.3, 0.7, SB.dark);
+    for (const x of [c - 0.95, c + 0.95]) for (const s of [-1, 1]) {
+      block(x, s * 1.02, 0.86, 0.22, 0, 0.78, "#0f1113");
+      block(x, s * 1.15, 0.32, 0.06, 0.23, 0.52, "#8a9098");
+    }
+  }
+  block(0, 0, L * 0.3, 2.5, 0.32, 0.7, "#3d4147");
+  if (!o.front) block(h + 0.25, 0, 0.5, 2.55, 0.75, 3.45, "#4a4e54");           // Faltenbalg
+  // Lichter, Zielanzeige, Scheibenwischer, Kupplung
+  for (const [e, on, lamp] of [[1, o.front, o.lit ? "#fffbe0" : "#eef2f6"], [-1, o.back, "#e3262f"]]) if (on) {
+    for (const s of [-1, 1]) {
+      block(e * (h + 0.01), s * 0.98, 0.06, 0.4, 1.28, 1.58, SB.black);
+      block(e * (h + 0.04), s * 0.98, 0.04, 0.2, 1.36, 1.5, lamp);
+    }
+    block(e * (h - SNOSE * 0.55), 0, 0.3, 1.1, top(0.45) - 0.02, top(0.45) + 0.05, "#ffb000");
+    block(e * (h + 0.25), 0, 0.55, 0.55, 0.62, 1.0, "#c4262b");
+    block(e * (h - SNOSE - 0.2), 0, 0.12, 0.12, SH, SH + 0.2, SB.dark);
+  }
+  // Dachaufbauten
+  for (const x of [-L * 0.18, L * 0.14]) {
+    block(x, 0, 2.6, 1.9, SH - 0.02, SH + 0.34, SB.dark);
+    block(x, 0, 1.6, 1.4, SH + 0.34, SH + 0.4, "#4b5056");
+  }
+  if (o.pantograph) {
+    block(L * 0.36, 0, 1.4, 1.1, SH - 0.02, SH + 0.14, SB.black);
+    for (const [x, z] of [[-0.45, 0.14], [-0.15, 0.36], [0.15, 0.58], [-0.15, 0.8]]) block(L * 0.36 + x, 0, 0.45, 0.1, SH + z, SH + z + 0.22, SB.black);
+    block(L * 0.36 - 0.3, 0, 0.22, 1.8, SH + 1.02, SH + 1.1, SB.black);
+  }
+  return { parts, tris };
+}
+// Stadtbahn Dortmund (nach Fotos): weiß mit roter Dachkante und Schürze. o.cab = 1: Führerstand vorn, -1: hinten
+const SD = { white: "#f4f3f0", red: "#d31820", black: "#14171b", glass: "#2c4054", grey: "#9ba0a6", dark: "#26292e", roof: "#b9bdc2" };
+const DH = 3.55, DHALF = 1.33, DNOSE = 0.9;
+function stadtCar(L, o) {
+  const h = L / 2, parts = [], tris = [], glass = o.glass || SD.glass, e = o.cab;
+  const block = (x, y, l, w, z0, z1, col) => parts.push([rect(x, y, l, w), z0, z1, col]);
+  const uAt = x => Math.max(0, (e * x - (h - DNOSE)) / DNOSE);
+  const top = u => DH - 0.3 * u * u;
+  const width = (u, z) => {
+    const r = Math.max(0, (z - (DH - 0.45)) / 0.45), low = Math.max(0, (1.0 - z) / 0.3);
+    return DHALF * (1 - 0.13 * u * u) * Math.sqrt(1 - 0.3 * r * r) * (1 - 0.05 * low * low);
+  };
+  const face = z => h - (z > 1.9 ? 0.28 * Math.min(1, (z - 1.9) / 1.4) : 0);   // Front oben leicht geneigt
+  const quad = (a, b, c, d, col) => tris.push([a, b, c, col], [a, c, d, col]);
+  const xs = new Set();
+  for (let x = -h; x < h; x += 1.6) xs.add(+x.toFixed(3));
+  xs.add(h);
+  for (let i = 0; i <= 5; i++) xs.add(+(e * (h - DNOSE + DNOSE * i / 5)).toFixed(3));
+  const slices = [...xs].sort((a, b) => a - b);
+  const levels = u => [0.72, 1.28, 1.9, 2.55, 3.16, 3.38, 3.5, DH].map(z => Math.min(top(u), z));
+  const sideX = (x, z) => e * x > h - DNOSE * 0.6 ? e * Math.min(e * x, face(z)) : x;
+  for (let i = 0; i < slices.length - 1; i++) {
+    const x0 = slices[i], x1 = slices[i + 1], u0 = uAt(x0), u1 = uAt(x1);
+    const z0 = levels(u0), z1 = levels(u1);
+    for (let k = 0; k < z0.length - 1; k++) for (const s of [1, -1]) {
+      const col = k === 0 || k >= 4 ? SD.red : SD.white;
+      const p = (x, u, z) => [sideX(x, z), s * width(u, z), z];
+      quad(p(x0, u0, z0[k]), p(x1, u1, z1[k]), p(x1, u1, z1[k + 1]), p(x0, u0, z0[k + 1]), col);
+    }
+    const t0 = top(u0), t1 = top(u1), w0 = width(u0, t0), w1 = width(u1, t1);
+    for (const [f0, f1] of [[-1, -0.8], [-0.8, 0.8], [0.8, 1]])
+      quad([sideX(x0, t0), f0 * w0, t0], [sideX(x1, t1), f0 * w1, t1], [sideX(x1, t1), f1 * w1, t1], [sideX(x0, t0), f1 * w0, t0],
+        f0 === -0.8 ? o.roof || SD.roof : SD.red);
+    quad([x0, -width(u0, 0.72), 0.72], [x1, -width(u1, 0.72), 0.72], [x1, width(u1, 0.72), 0.72], [x0, width(u0, 0.72), 0.72], SD.dark);
+  }
+  // Stirnfläche mit Führerstand, hinten das Gelenk
+  const zc = levels(1), za = levels(0);
+  for (let k = 0; k < zc.length - 1; k++) {
+    const p = (z, f) => [e * face(z), f * width(1, z), z];
+    quad(p(zc[k], -1), p(zc[k], 1), p(zc[k + 1], 1), p(zc[k + 1], -1), k === 0 ? SD.red : k >= 4 ? SD.red : SD.white);
+    quad(...[[za[k], -1], [za[k], 1], [za[k + 1], 1], [za[k + 1], -1]].map(([z, f]) => [-e * h, f * width(0, z), z]), SD.dark);
+  }
+  const front = (y0, y1, z0, z1, col, lift) => {               // Fläche auf der Front, folgt der Neigung
+    for (let i = 0; i < 4; i++) {
+      const a = z0 + (z1 - z0) * i / 4, b = z0 + (z1 - z0) * (i + 1) / 4, p = (y, z) => [e * (face(z) + lift), y, z];
+      quad(p(y0, a), p(y1, a), p(y1, b), p(y0, b), col);
+    }
+  };
+  front(-1.04, 1.04, 1.82, 3.14, SD.black, 0.012);
+  front(-0.92, 0.92, 1.94, 2.78, glass, 0.022);
+  front(-0.5, 0.5, 2.9, 3.05, "#ffb000", 0.025);
+  for (const s of [-1, 1]) {
+    front(s * 0.98 - 0.2, s * 0.98 + 0.2, 1.3, 1.52, SD.black, 0.014);
+    front(s * 0.98 - 0.09, s * 0.98 + 0.09, 1.35, 1.47, e > 0 ? (o.lit ? "#fffbe0" : "#eef2f6") : "#e3262f", 0.024);
+  }
+  front(-0.06, 0.06, 1.9, 2.5, SD.black, 0.03);                // Wischer
+  block(e * (h + 0.06), 0, 0.16, 2.3, 0.78, 1.2, SD.red);      // Stoßfänger
+  block(e * (h + 0.28), 0, 0.4, 0.5, 0.45, 0.75, SD.dark);     // Kupplung
+  // Flächen auf der Seitenwand: Fenster und Türen
+  const patch = (xa, xb, z0, z1, col, lift) => {
+    for (const s of [1, -1]) {
+      const p = (x, z) => [x, s * (width(uAt(x), z) + lift), z];
+      quad(p(xa, z0), p(xb, z0), p(xb, z1), p(xa, z1), col);
+    }
+  };
+  const window_ = (x, w, z0 = 1.95, z1 = 3.02) => {
+    patch(x - w / 2 - 0.08, x + w / 2 + 0.08, z0 - 0.08, z1 + 0.08, SD.black, 0.012);
+    patch(x - w / 2, x + w / 2, z0, z1, glass, 0.022);
+  };
+  const at = d => e * (h - d);                                 // d Meter hinter der Front
+  window_(at(1.45), 0.75, 1.85, 3.02);                         // Führerstand
+  window_(at(3.4), 1.3); window_(at(4.85), 1.3);
+  window_(at(9.05), 0.9); window_(at(10.1), 0.9);
+  window_(at(13.3), 0.9);
+  for (const d of [6.8, 11.75]) {
+    patch(at(d) - 0.78, at(d) + 0.78, 0.8, 3.14, SD.black, 0.016);
+    for (const dx of [-0.36, 0.36]) patch(at(d) + dx - 0.3, at(d) + dx + 0.3, 1.0, 3.02, glass, 0.028);
+  }
+  // Drehgestelle und Unterflurkästen
+  for (const c of [e * (h - 3.0), -e * (h - 1.9)]) {
+    block(c, 0, 2.6, 1.9, 0.28, 0.74, SD.dark);
+    for (const x of [c - 0.85, c + 0.85]) for (const s of [-1, 1]) {
+      block(x, s * 0.9, 0.76, 0.2, 0, 0.7, "#0f1113");
+      block(x, s * 1.02, 0.28, 0.06, 0.2, 0.46, "#7f858c");
+    }
+  }
+  block(e * 0.6, 0, 4.2, 2.3, 0.34, 0.74, "#33363b");
+  block(-e * (h + 0.2), 0, 0.42, 2.25, 0.85, 3.3, "#4a4e54");   // Gelenk
+  // Dach
+  block(e * (h - 3.2), 0, 3.0, 1.6, DH - 0.02, DH + 0.24, SD.grey);
+  block(-e * 2.2, 0, 2.6, 1.5, DH - 0.02, DH + 0.2, SD.grey);
+  if (o.pantograph) {
+    const p = -e * (h - 1.4);
+    block(p, 0, 1.3, 1.0, DH - 0.02, DH + 0.12, SD.dark);
+    for (const [x, z] of [[-0.45, 0.12], [-0.15, 0.34], [0.15, 0.56], [-0.15, 0.78]]) block(p + x, 0, 0.45, 0.09, DH + z, DH + z + 0.22, SD.black);
+    block(p - 0.3, 0, 0.2, 1.7, DH + 1.0, DH + 1.08, SD.black);
+  }
+  return { parts, tris };
+}
+// ---------- Welches Fahrzeug sieht wie aus ----------
+// Gelenkbusse: Linien, auf denen DSW21 laut Berichten 18-m-Busse einsetzt
+const GELENK = new Set(["437", "440", "470"]);
+// lens = Wagenlängen, gaps = Lücken dazwischen, look = [Schürze, Kasten, Dachkante] für die Fernansicht
+const MODELS = {
+  bus:    { width: 2.55, lens: [12], gaps: [], look: ["#d8232a", "#f3f3f0", "#a11d27"] },
+  gelenk: { width: 2.55, lens: [10.6, 6.8], gaps: [0.6], look: ["#d8232a", "#f3f3f0", "#a11d27"] },
+  ice:    { width: 2.95, lens: [26, 24, 24, 24, 24, 24, 26], gaps: [0.6, 0.6, 0.6, 0.6, 0.6, 0.6], look: ["#8d949c", "#f1f2f3", "#f1f2f3"] },
+  rrx:    { width: 2.8, lens: [26, 25, 25, 26], gaps: [0.6, 0.6, 0.6], look: ["#282a2e", "#5e5853", "#3c3e42"] },
+  re:     { width: 2.8, lens: [26, 25, 25, 26], gaps: [0.6, 0.6, 0.6], look: ["#c6c9cc", "#d5141d", "#a5121a"] },
+  sbahn:  { width: 3, lens: [17, 17, 17, 17], gaps: [0.6, 0.6, 0.6], look: ["#7e848a", "#e6e8e6", "#56bd2b"] },
+  stadt:  { width: 2.66, lens: [14.2, 14.2, 14.2, 14.2], gaps: [0.5, 1.6, 0.5], look: ["#d31820", "#f4f3f0", "#d31820"] }
+};
+const inBox = ([lon, lat], w, s, e, n) => lon >= w && lon <= e && lat >= s && lat <= n;
+function chooseModel(mode, name, pos) {
+  const line = name.replace(/\s+/g, "").toUpperCase(), dortmund = inBox(pos, 7.30, 51.42, 7.64, 51.60);
+  if (mode === "BUS") return dortmund ? (GELENK.has(line.replace(/^BUS/, "")) ? "gelenk" : "bus") : null;
+  if ((mode === "SUBWAY" || mode === "TRAM") && dortmund && /^U4\d$/.test(line)) return "stadt";
+  if (mode === "SUBURBAN") return /^S([1-9]|28|68)$/.test(line) && inBox(pos, 6.30, 50.90, 7.95, 51.75) ? "sbahn" : null;
+  if (KIND[mode] !== "train") return null;
+  if (/^ICE/.test(line)) return "ice";
+  const re = line.match(/^RE(\d+)/);
+  if (!re) return null;
+  if (["1", "4", "5", "6", "11"].includes(re[1]) && inBox(pos, 5.9, 50.3, 9.6, 52.35)) return "rrx";
+  return inBox(pos, 5.8, 47.2, 15.1, 55.1) ? "re" : null;
+}
+// Einmal je Fahrt entscheiden, damit das Fahrzeug unterwegs gleich bleibt
+const chosenModels = new Map();
+function modelFor(id, seg, name) {
+  if (!chosenModels.has(id)) {
+    if (chosenModels.size > 3000) chosenModels.clear();
+    chosenModels.set(id, chooseModel(seg.mode, name, seg.path[0]));
+  }
+  return chosenModels.get(id);
+}
+// Wagen, Längen und Abstand jedes Wagens hinter dem ersten
+function lineup(mode, model) {
+  const m = MODELS[model];
+  if (!m) {
+    const f = formation(mode);
+    return { ...f, lens: Array(f.cars).fill(f.length), at: Array.from({ length: f.cars }, (_, i) => i * (f.length + 0.6)) };
+  }
+  const at = [0];
+  for (let i = 1; i < m.lens.length; i++) at.push(at[i - 1] + (m.lens[i - 1] + m.lens[i]) / 2 + m.gaps[i - 1]);
+  return { model, cars: m.lens.length, width: m.width, lens: m.lens, at };
+}
+const PANTOGRAPH = { ice: i => i === 1, rrx: i => i === 0, re: i => i === 0, sbahn: i => i === 1, stadt: i => i % 2 === 1 };
+// Teile und Dreiecke eines Wagens nach Fotos
+function liveryCar(spec, glass) {
+  const { model, length, index, first, last } = spec;
+  const o = { glass, lit: spec.night, front: first, back: last, pantograph: spec.pantograph, roof: spec.live ? undefined : "#8b939c" };
+  if (model === "bus" || model === "gelenk")
+    return citaroParts({ ...o, roof: o.roof || "#eceef0", part: model === "gelenk" ? (index ? "rear" : "front") : undefined });
+  if (model === "ice") return iceCar(length, o);
+  if (model === "sbahn") return sbahnCar(length, o);
+  if (model === "stadt") return stadtCar(length, { ...o, cab: index % 2 ? -1 : 1 });
+  return rrxCar(length, { ...o, db: model === "re" });
+}
+
 // Grundriss eines Wagenkastens; taper rundet ein Ende ab (Meter)
 function outline(x0, x1, w, frontTaper = 0, backTaper = 0) {
   const h = w / 2;
@@ -779,11 +1433,17 @@ function carModel(spec) {
   let m = cache.get(key);
   if (m) return m;
   const { type, length, width, paint, night, first, last, live, detailed, bus, far, pantograph } = spec;
-  const glass = night ? "#ffd98a" : "#24394f", roof = live ? "#e4e7eb" : "#8b939c";
-  let parts;
-  if (!detailed) {
+  const { model } = spec;
+  const glass = night ? "#ffd98a" : model ? "#2e4358" : "#24394f", roof = live ? "#e4e7eb" : "#8b939c";
+  let parts, tris = [], axles = null;
+  if (!detailed && model) {
+    const body = rect(0, 0, length, width), [skirt, side, top] = MODELS[model].look;
+    parts = [[body, 0.4, 1.2, skirt], [body, 1.2, 2.0, side], [body, 2.0, 2.7, glass], [body, 2.7, 3.2, live ? top : "#9aa3ab"]];
+  } else if (!detailed) {
     const body = rect(0, 0, length, width);
     parts = [[body, 0.4, 2.0, far ? "#1f3a6e" : paint], [body, 2.0, 2.7, glass], [body, 2.7, 3.2, live ? paint : "#9aa3ab"]];
+  } else if (model) {
+    ({ parts, tris, axles = null } = liveryCar(spec, glass));
   } else if (type) {
     parts = trainParts(type, length, width, paint, { glass, roof, lit: night, front: first, back: last,
       stripe: type === "fern" ? "#1f3a6e" : "#f4f5f7", pantograph });
@@ -798,7 +1458,9 @@ function carModel(spec) {
     if (lights.has(col) && col !== paint) prism(glow, ring, z0, z1, col);
     else prism(solid, ring, z0, z1, col, col === glass);
   }
-  m = { solid: geometry(solid), glow: glow.pos.length ? geometry(glow) : null };
+  mesh(solid, tris.filter(t => !lights.has(t[3])));
+  mesh(glow, tris.filter(t => lights.has(t[3])));             // nachts leuchtende Fenster
+  m = { solid: geometry(solid), glow: glow.pos.length ? geometry(glow) : null, axles };
   if (cache.size > 400) { cache.forEach(v => { v.solid.dispose(); v.glow?.dispose(); }); cache.clear(); }
   cache.set(key, m);
   return m;
@@ -815,7 +1477,8 @@ function carGroup(spec, wheels) {
   flat(shared.shadow, -0.6, spec.length * 1.25, spec.width * 1.9, 0.03);
   if (spec.first && spec.night) flat(shared.beam, spec.length / 2 + 10, 20, 10, 0.06);
   g.userData.wheels = [];
-  if (wheels) for (const x of [spec.length * 0.3, -spec.length * 0.3]) for (const side of [-1, 1]) {
+  const axles = m.axles || (wheels ? [spec.length * 0.3, -spec.length * 0.3] : []);
+  for (const x of axles) for (const side of [-1, 1]) {
     const w = new THREE.Group(), tyre = new THREE.Mesh(shared.wheel, shared.tyre), hub = new THREE.Mesh(shared.hub, shared.rim);
     w.add(tyre, hub);                                  // Achse liegt in y-Richtung
     w.position.set(x, side * (spec.width / 2 - 0.1), 0.48);
@@ -883,7 +1546,7 @@ function draw() {
     else if (lineFocus ? name !== lineFocus.name || kind !== KIND[lineFocus.mode]
                   : filter && name.toLowerCase().replace(/^bus\s*/, "") !== filter) return;
     if (seg.len === undefined) seg.len = pathLength(seg.path);
-    active.set(id, { seg, name, kind, bus, f: formation(seg.mode), night: night > 0.3 });
+    active.set(id, { seg, name, kind, bus, f: lineup(seg.mode, modelFor(id, seg, name)), night: night > 0.3 });
     if (seg.realTime) live++;
   });
   for (const id of [...shown.keys()]) if (!active.has(id)) shown.delete(id);
@@ -921,11 +1584,12 @@ function step(force) {
       : kind === "train" ? (FAR.has(seg.mode) ? "fern" : "regio") : null;
     const paint = color(seg);
     for (let i = 0; i < f.cars; i++) {
-      const car = i ? along(seg.path, dist - i * (f.length + 0.6) * k) : head;
-      const spec = { type: detailed ? type : null, length: f.length, width: f.width, paint, night: a.night,
+      const car = i ? along(seg.path, dist - f.at[i] * k) : head, length = f.lens[i];
+      const spec = { model: f.model, index: i, type: detailed && !f.model ? type : null, length, width: f.width, paint, night: a.night,
         first: i === 0, last: i === f.cars - 1, live: seg.realTime, detailed, bus, far: FAR.has(seg.mode),
-        pantograph: (kind === "tram" && i === 1) || (detailed && (type === "sbahn" || type === "regio" || type === "fern") && i === Math.min(1, f.cars - 1)) };
-      const spin = detailed && wheels && !type, key = id + "#" + i, stamp = JSON.stringify(spec) + spin;
+        pantograph: f.model ? !!PANTOGRAPH[f.model]?.(i)
+          : (kind === "tram" && i === 1) || (detailed && (type === "sbahn" || type === "regio" || type === "fern") && i === Math.min(1, f.cars - 1)) };
+      const spin = detailed && wheels && !type && !f.model, key = id + "#" + i, stamp = JSON.stringify(spec) + spin;
       let g = groups.get(key);
       if (!g || g.userData.stamp !== stamp) {
         if (g) gfx.scene.remove(g);
@@ -936,7 +1600,7 @@ function step(force) {
       g.rotation.z = car.angle;
       g.scale.setScalar(k);
       for (const w of g.userData.wheels) w.rotation.y = (dist / (0.48 * k)) % (2 * Math.PI);
-      used.add(key); entry.cars.push({ pos: car.pos, length: f.length * k });
+      used.add(key); entry.cars.push({ pos: car.pos, length: length * k });
     }
   }
   for (const [key, g] of groups) if (!used.has(key)) { gfx.scene.remove(g); groups.delete(key); }
