@@ -435,17 +435,10 @@ function smoothDistance(id, seg, target, now) {
   return dist;
 }
 
-// Die Schnittstelle nennt keinen Meldezeitpunkt: selbst merken, wann abgerufen
-// wurde und wann sich der Verspätungswert dabei zuletzt geändert hat
-const delays = new Map();     // tripId -> { value, fetched, changed }
+// Die Schnittstelle nennt keinen Meldezeitpunkt: selbst merken, wann abgerufen wurde
+const delays = new Map();     // tripId -> Zeitpunkt des letzten Abrufs
 function noteDelays(trips, when) {
-  trips.forEach((list, id) => {
-    const seg = list[0];
-    if (!seg.realTime) return delays.delete(id);
-    const value = Math.round((Date.parse(seg.arrival) - Date.parse(seg.scheduledArrival)) / 60000);
-    const old = delays.get(id);
-    delays.set(id, { value, fetched: when, changed: old ? (old.value === value ? old.changed : when) : null, first: old?.first || when });
-  });
+  trips.forEach((list, id) => list[0].realTime ? delays.set(id, when) : delays.delete(id));
 }
 
 // Höhe der Sonne über dem Horizont in Grad (Näherung)
@@ -3324,11 +3317,23 @@ function stopFollow() {
   map.stop();
 }
 function delayAge(id, seg) {
-  const d = delays.get(id);
-  if (!seg.realTime || !d) return "Keine Echtzeitdaten zur Verspätung";
-  const time = t => t.toLocaleTimeString("de-DE");
-  return "Verspätung abgerufen " + time(d.fetched) + " · " +
-    (d.changed ? "zuletzt geändert " + time(d.changed) : "unverändert seit " + time(d.first));
+  const fetched = delays.get(id);
+  if (!seg.realTime || !fetched) return "Keine Echtzeitdaten zur Verspätung";
+  return "Verspätung abgerufen " + fetched.toLocaleTimeString("de-DE");
+}
+// Die Kartendaten nennen kein Ziel: einmal je Fahrt aus dem Linienverlauf holen
+const destinations = new Map();     // tripId -> Name, "" solange unbekannt
+function destination(id) {
+  if (!destinations.has(id)) {
+    if (destinations.size > 500) destinations.clear();
+    destinations.set(id, "");
+    api("v6/trip", { tripId: id }).then(trip => {
+      const leg = trip.legs.filter(l => l.mode !== "WALK").pop();
+      destinations.set(id, leg?.headsign || leg?.to?.name || "");
+      followInfo();
+    }).catch(() => setTimeout(() => { if (destinations.get(id) === "") destinations.delete(id); }, 30000));
+  }
+  return destinations.get(id);
 }
 function followInfo() {
   if (!follow) return;
@@ -3340,7 +3345,8 @@ function followInfo() {
   }
   follow.seen = now;
   const d = delayText(v.seg.arrival, v.seg.realTime ? v.seg.scheduledArrival : null);
-  $("follow-text").textContent = "Linie " + v.name + " · nächster Halt " + v.seg.to.name + ", " +
+  const to = destination(follow.id);
+  $("follow-text").textContent = "Linie " + v.name + (to ? " Richtung " + to : "") + "\nNächster Halt " + v.seg.to.name + ", " +
     clock(v.seg.arrival) + (d ? " (" + d.trim() + " Min.)" : "") + (ride?.id === follow.id && ride.index >= 0 && !ride.demo ? " · dein GPS" : v.seg.realTime ? " · Position geschätzt" : " · Position geschätzt, nur Fahrplan") +
     "\n" + delayAge(follow.id, v.seg);
 }
