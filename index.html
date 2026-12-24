@@ -1157,20 +1157,22 @@ const MODELS = {
   rrx:    { width: 2.8, lens: [26, 25, 25, 26], gaps: [0.6, 0.6, 0.6], look: ["#282a2e", "#5e5853", "#3c3e42"] },
   re:     { width: 2.8, lens: [26, 25, 25, 26], gaps: [0.6, 0.6, 0.6], look: ["#c6c9cc", "#d5141d", "#a5121a"] },
   sbahn:  { width: 3, lens: [17, 17, 17, 17], gaps: [0.6, 0.6, 0.6], look: ["#7e848a", "#e6e8e6", "#56bd2b"] },
+  tram:   { width: 2.66, lens: [14.2, 14.2], gaps: [0.5], look: ["#d31820", "#f4f3f0", "#d31820"] },
   stadt:  { width: 2.66, lens: [14.2, 14.2, 14.2, 14.2], gaps: [0.5, 1.6, 0.5], look: ["#d31820", "#f4f3f0", "#d31820"] }
 };
 const inBox = ([lon, lat], w, s, e, n) => lon >= w && lon <= e && lat >= s && lat <= n;
 function chooseModel(mode, name, pos) {
   const line = name.replace(/\s+/g, "").toUpperCase(), dortmund = inBox(pos, 7.30, 51.42, 7.64, 51.60);
-  if (mode === "BUS") return dortmund ? (GELENK.has(line.replace(/^BUS/, "")) ? "gelenk" : "bus") : null;
-  if ((mode === "SUBWAY" || mode === "TRAM") && dortmund && /^U4\d$/.test(line)) return "stadt";
-  if (mode === "SUBURBAN") return /^S([1-9]|28|68)$/.test(line) && inBox(pos, 6.30, 50.90, 7.95, 51.75) ? "sbahn" : null;
+  if (mode === "BUS") return dortmund && GELENK.has(line.replace(/^BUS/, "")) ? "gelenk" : "bus";
+  if (mode === "SUBWAY" || (mode === "TRAM" && dortmund && /^U4\d$/.test(line))) return "stadt";
+  if (mode === "TRAM") return "tram";
+  if (mode === "SUBURBAN") return "sbahn";
   if (KIND[mode] !== "train") return null;
   if (/^ICE/.test(line)) return "ice";
+  if (FAR.has(mode)) return null;                               // IC, EC, Nachtzüge wie bisher
   const re = line.match(/^RE(\d+)/);
-  if (!re) return null;
-  if (["1", "4", "5", "6", "11"].includes(re[1]) && inBox(pos, 5.9, 50.3, 9.6, 52.35)) return "rrx";
-  return inBox(pos, 5.8, 47.2, 15.1, 55.1) ? "re" : null;
+  if (re && ["1", "4", "5", "6", "11"].includes(re[1]) && inBox(pos, 5.9, 50.3, 9.6, 52.35)) return "rrx";
+  return "re";
 }
 // Einmal je Fahrt entscheiden, damit das Fahrzeug unterwegs gleich bleibt
 const chosenModels = new Map();
@@ -1192,7 +1194,7 @@ function lineup(mode, model) {
   for (let i = 1; i < m.lens.length; i++) at.push(at[i - 1] + (m.lens[i - 1] + m.lens[i]) / 2 + m.gaps[i - 1]);
   return { model, cars: m.lens.length, width: m.width, lens: m.lens, at };
 }
-const PANTOGRAPH = { ice: i => i === 1, rrx: i => i === 0, re: i => i === 0, sbahn: i => i === 1, stadt: i => i % 2 === 1 };
+const PANTOGRAPH = { ice: i => i === 1, rrx: i => i === 0, re: i => i === 0, sbahn: i => i === 1, stadt: i => i % 2 === 1, tram: i => i === 1 };
 // Teile und Dreiecke eines Wagens nach Fotos
 function liveryCar(spec, glass) {
   const { model, length, index, first, last } = spec;
@@ -1201,7 +1203,7 @@ function liveryCar(spec, glass) {
     return citaroParts({ ...o, roof: o.roof || "#eceef0", part: model === "gelenk" ? (index ? "rear" : "front") : undefined });
   if (model === "ice") return iceCar(length, o);
   if (model === "sbahn") return sbahnCar(length, o);
-  if (model === "stadt") return stadtCar(length, { ...o, cab: index % 2 ? -1 : 1 });
+  if (model === "stadt" || model === "tram") return stadtCar(length, { ...o, cab: index % 2 ? -1 : 1 });
   return rrxCar(length, { ...o, db: model === "re" });
 }
 
